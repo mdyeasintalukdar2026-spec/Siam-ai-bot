@@ -133,7 +133,7 @@ KNOWLEDGE_REGISTRY = {
 
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "RA-Candle-Hacker-Backend/13.0",
+    "User-Agent": "RA-Candle-Hacker-Backend/15.0",
     "Accept": "application/json"
 })
 if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
@@ -615,10 +615,29 @@ def bot_script():
 
     js = """
     (function(){
+        var renderServerUrl = "https://ra-ai-bot.onrender.com";
+        var botAvatarUrl = "https://i.postimg.cc/Fz3xjQGZ/file-000000001cc082119080b22d35ecbaaa.png";
+        var communityAvatarUrl = "https://i.postimg.cc/k5NBY37k/file-0000000016a482119619e0cb99151c28.png";
+        var telegramChannelUrl = "https://t.me/+x1QYA_1-sSs0NTk1";
+        var validAccessKey = "Gop Gop2027";
+        var sessionFlagName = "__raCandleHackerUnlocked";
+        var savedModeStorageKey = "__raLockedModeChoice";
+        var savedActiveStorageKey = "__raModeActiveState";
+
         function mountBot() {
             try {
                 var d = document;
-                if(!d.body) return;
+                var hostRoot = d.body || d.documentElement;
+                if(!hostRoot) return false;
+
+                var hasLogin = !!d.getElementById('ra-hacker-login-modal');
+                var hasBotBtn = !!d.getElementById('ra-hacker-btn');
+                var hasPanel = !!d.getElementById('ra-auto-5s-panel');
+                var hasScan = !!d.getElementById('ra-hacker-scan-modal');
+
+                if(hasLogin || hasBotBtn || hasPanel || hasScan) {
+                    return true;
+                }
 
                 [
                     "ra-sniper-bot-panel", "ra-sniper-bot-btn", "ra-sniper-bot-style",
@@ -653,15 +672,6 @@ def bot_script():
                     window.__raAuto5sClockTimer = null;
                 }
 
-                var renderServerUrl = "https://ra-ai-bot.onrender.com";
-                var botAvatarUrl = "https://i.postimg.cc/Fz3xjQGZ/file-000000001cc082119080b22d35ecbaaa.png";
-                var communityAvatarUrl = "https://i.postimg.cc/k5NBY37k/file-0000000016a482119619e0cb99151c28.png";
-                var telegramChannelUrl = "https://t.me/+x1QYA_1-sSs0NTk1";
-                var validAccessKey = "Gop Gop2027";
-                var sessionFlagName = "__raCandleHackerUnlocked";
-                var savedModeStorageKey = "__raLockedModeChoice";
-                var savedActiveStorageKey = "__raModeActiveState";
-
                 function readSavedMode() {
                     try {
                         var v = window[savedModeStorageKey] || localStorage.getItem(savedModeStorageKey);
@@ -672,8 +682,13 @@ def bot_script():
 
                 function writeSavedMode(modeVal) {
                     try {
-                        window[savedModeStorageKey] = modeVal;
-                        localStorage.setItem(savedModeStorageKey, modeVal);
+                        if(modeVal) {
+                            window[savedModeStorageKey] = modeVal;
+                            localStorage.setItem(savedModeStorageKey, modeVal);
+                        } else {
+                            delete window[savedModeStorageKey];
+                            localStorage.removeItem(savedModeStorageKey);
+                        }
                     } catch(e) {}
                 }
 
@@ -699,7 +714,7 @@ def bot_script():
                 var isModeOn = readSavedActive();
                 var auto5sRunning = false;
                 var auto5sBusy = false;
-                var activePanelMode = "5S_AUTO";
+                var activePanelMode = (lockedModeChoice === "MANUAL") ? "1M_STD" : "5S_AUTO";
                 var lastAutoTradeTs = 0;
 
                 var audioCtx = null;
@@ -864,12 +879,12 @@ def bot_script():
                     '  0% { opacity: 0; transform: translateY(8px) scale(0.95); }' +
                     '  100% { opacity: 1; transform: translateY(0) scale(1); }' +
                     '}';
-                d.head.appendChild(styleEl);
+                (d.head || hostRoot).appendChild(styleEl);
 
                 function refreshBotOnBadge() {
                     var badge = d.getElementById('ra-bot-on-badge');
                     if(!badge) return;
-                    if(isModeOn) {
+                    if(isModeOn && lockedModeChoice) {
                         badge.style.display = 'inline-flex';
                         badge.innerText = 'ON';
                     } else {
@@ -886,7 +901,7 @@ def bot_script():
                             blurLayer.style.cssText = 'position:fixed;inset:0;z-index:2147483640;' +
                                 'backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);' +
                                 'background:rgba(2,8,15,0.26);pointer-events:none;';
-                            d.body.appendChild(blurLayer);
+                            hostRoot.appendChild(blurLayer);
                         }
                     } else if(existing) {
                         existing.remove();
@@ -977,7 +992,7 @@ def bot_script():
                         '<div id="ra-login-status-msg" style="min-height:12px;text-align:center;font-size:8.5px;font-weight:800;margin-bottom:5px;letter-spacing:0.2px;"></div>' +
                         '<button id="ra-activate-bot-btn" type="button" style="width:100%;border:none;border-radius:8px;padding:8px;font-size:10.5px;font-weight:900;letter-spacing:0.5px;color:#04110a;background:linear-gradient(90deg, #f43f5e 0%, #eab308 45%, #22c55e 100%);cursor:pointer;box-shadow:0 0 15px rgba(34,197,94,0.5);">ACTIVATE BOT</button>';
 
-                    d.body.appendChild(loginBox);
+                    hostRoot.appendChild(loginBox);
 
                     var closeBtn = loginBox.querySelector('#ra-login-close');
                     var keyInput = loginBox.querySelector('#ra-access-key-input');
@@ -1129,7 +1144,9 @@ def bot_script():
 
                 function turnModeOffToStandby() {
                     isModeOn = false;
+                    lockedModeChoice = null;
                     writeSavedActive(false);
+                    writeSavedMode(null);
                     stopAuto5sEngine();
                     var panel = d.getElementById('ra-auto-5s-panel');
                     if(panel) panel.remove();
@@ -1234,12 +1251,12 @@ def bot_script():
                     return hh + ':' + mm + ':' + ss;
                 }
 
-                function openSniperAuto5sPanel(autoStartImmediately) {
+                function openSniperAuto5sPanel(autoStartImmediately, initialTabMode) {
                     var menuEl = d.getElementById('ra-mode-selector-menu');
                     if(menuEl) menuEl.remove();
 
                     stopAuto5sEngine();
-                    activePanelMode = "5S_AUTO";
+                    activePanelMode = (initialTabMode === "1M_STD") ? "1M_STD" : "5S_AUTO";
 
                     var oldPanel = d.getElementById('ra-auto-5s-panel');
                     if(oldPanel) oldPanel.remove();
@@ -1326,7 +1343,7 @@ def bot_script():
                         '  <span id="ra-sniper-footer-clock" style="color:#94a3b8;">' + formatLiveClock() + '</span>' +
                         '</div>';
 
-                    d.body.appendChild(panel);
+                    hostRoot.appendChild(panel);
 
                     var minusBtn = panel.querySelector('#ra-panel-minus-btn');
                     var tab1mBtn = panel.querySelector('#ra-tab-1m-std');
@@ -1644,14 +1661,27 @@ def bot_script():
                         }
                     };
 
-                    if(shouldStart) {
+                    setModeTabHighlight(activePanelMode);
+
+                    if(shouldStart && activePanelMode === "5S_AUTO") {
                         auto5sRunning = true;
                         triggerSingleScanCycle(true);
+                    } else if(activePanelMode === "1M_STD") {
+                        if(statusPill) {
+                            statusPill.innerText = '1M READY';
+                            statusPill.style.color = '#4ade80';
+                            statusPill.style.borderColor = '#22c55e';
+                        }
+                        if(resultLine) {
+                            resultLine.style.color = '#4ade80';
+                            resultLine.innerText = '1m Standard — Click GET SIGNAL';
+                        }
                     }
                 }
 
                 function selectManualModeAndActivate() {
                     lockedModeChoice = "MANUAL";
+                    activePanelMode = "1M_STD";
                     writeSavedMode("MANUAL");
                     isModeOn = true;
                     writeSavedActive(true);
@@ -1661,11 +1691,12 @@ def bot_script():
 
                 function selectAuto5sModeAndActivate() {
                     lockedModeChoice = "5S_AUTO";
+                    activePanelMode = "5S_AUTO";
                     writeSavedMode("5S_AUTO");
                     isModeOn = true;
                     writeSavedActive(true);
                     refreshBotOnBadge();
-                    openSniperAuto5sPanel(true);
+                    openSniperAuto5sPanel(true, "5S_AUTO");
                 }
 
                 function openBotModeMenu(botBtn) {
@@ -1698,7 +1729,7 @@ def bot_script():
                         '  <span style="background:#e879f9;color:#140519;padding:1px 6px;border-radius:6px;font-size:8.5px;font-weight:900;">5S</span>' +
                         '</button>';
 
-                    d.body.appendChild(menu);
+                    hostRoot.appendChild(menu);
                     positionModeMenuAboveBot(menu, botBtn);
 
                     menu.querySelector('#ra-opt-manual-signal').onclick = function(ev) {
@@ -1720,7 +1751,8 @@ def bot_script():
                     var btn = d.createElement('div');
                     btn.id = 'ra-hacker-btn';
                     btn.style.cssText = 'position:fixed;bottom:146px;right:12px;width:82px;height:82px;border-radius:50%;' +
-                        'background:#02090e;display:flex;align-items:center;justify-content:center;' +
+                        'background:#02090e;display:flex !important;opacity:1 !important;visibility:visible !important;' +
+                        'align-items:center;justify-content:center;' +
                         'z-index:2147483647;cursor:grab;user-select:none;touch-action:none;overflow:visible;' +
                         'font-family:"Courier New",Courier,monospace;' +
                         'animation:raBotNeonAura 3s infinite linear;';
@@ -1736,12 +1768,12 @@ def bot_script():
                         '  <div style="position:absolute;inset:5px;border-radius:50%;background:#02090e;"></div>' +
                         '</div>' +
                         '<img src="' + botAvatarUrl + '" alt="R-A Candle Hacker" style="position:relative;z-index:3;width:66px;height:66px;object-fit:cover;border-radius:50%;pointer-events:none;display:block;background:#02090e;border:1.8px solid rgba(255,255,255,0.85);" />' +
-                        '<span id="ra-bot-on-badge" style="position:absolute;top:-3px;right:-3px;z-index:5;display:none;align-items:center;justify-content:center;' +
-                        'padding:2px 5px;border-radius:8px;background:#00e65b;color:#031409;border:1.5px solid #ffffff;' +
-                        'font-family:\\"Segoe UI\\",Roboto,Arial,sans-serif;font-size:8px;font-weight:900;letter-spacing:0.3px;' +
-                        'box-shadow:0 0 12px rgba(0,230,91,0.95);cursor:pointer;">ON</span>';
+                        '<span id="ra-bot-on-badge" style="position:absolute;bottom:2px;left:50%;transform:translateX(-50%);z-index:6;display:none;align-items:center;justify-content:center;' +
+                        'padding:1px 6px;border-radius:6px;background:#00e65b;color:#031409;border:1.2px solid #ffffff;' +
+                        'font-family:\\"Segoe UI\\",Roboto,Arial,sans-serif;font-size:7.5px;font-weight:900;letter-spacing:0.3px;' +
+                        'box-shadow:0 0 10px rgba(0,230,91,0.95);cursor:pointer;white-space:nowrap;">ON</span>';
 
-                    d.body.appendChild(btn);
+                    hostRoot.appendChild(btn);
                     refreshBotOnBadge();
 
                     var onBadgeEl = btn.querySelector('#ra-bot-on-badge');
@@ -1956,7 +1988,7 @@ def bot_script():
                         '</div>' +
                         '<div style="text-align:center;font-size:6.5px;font-weight:900;color:' + mainColor + ';letter-spacing:0.8px;border-top:1px dashed rgba(255,255,255,0.22);padding-top:3px;">LOCKED</div>';
 
-                    d.body.appendChild(popup);
+                    hostRoot.appendChild(popup);
                     var botBtn = d.getElementById('ra-hacker-btn');
                     positionPopupAboveBotWithGap(popup, botBtn);
 
@@ -2105,7 +2137,7 @@ def bot_script():
 
                         '<div id="ra-terminal-feed" style="background:#02090e;border:1.4px solid #e879f9;border-radius:8px;padding:5px 7px;font-size:7px;line-height:1.42;height:80px;overflow-y:auto;box-shadow:0 0 16px rgba(232,121,249,0.45);transition:border-color 0.4s,box-shadow 0.4s;"></div>';
 
-                    d.body.appendChild(modal);
+                    hostRoot.appendChild(modal);
                     applyHeroCandleColor(initialIsCall);
 
                     modal.querySelector('#ra-modal-close').onclick = function() {
@@ -2403,16 +2435,43 @@ def bot_script():
                 } else {
                     showCenteredPasswordPanel();
                 }
+                return true;
             } catch(err) {
                 console.error("R-A Candle Hacker Error:", err);
+                return false;
+            }
+        }
+
+        function ensureBotMountedContinuously() {
+            if(mountBot()) return;
+
+            var retryCount = 0;
+            var retryTimer = setInterval(function(){
+                retryCount++;
+                if(mountBot() || retryCount >= 40) {
+                    clearInterval(retryTimer);
+                }
+            }, 250);
+
+            if(typeof MutationObserver !== "undefined") {
+                var target = document.documentElement || document.body;
+                if(target) {
+                    var obs = new MutationObserver(function(){
+                        if(document.body && !document.getElementById('ra-hacker-btn') && !document.getElementById('ra-hacker-login-modal') && !document.getElementById('ra-auto-5s-panel') && !document.getElementById('ra-hacker-scan-modal')) {
+                            mountBot();
+                        }
+                    });
+                    obs.observe(target, { childList: true, subtree: true });
+                }
             }
         }
 
         if(document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", mountBot, { once: true });
+            document.addEventListener("DOMContentLoaded", ensureBotMountedContinuously, { once: true });
         } else {
-            mountBot();
+            ensureBotMountedContinuously();
         }
+        window.addEventListener("load", ensureBotMountedContinuously, { once: true });
     })();
     """
     res = make_response(js)
