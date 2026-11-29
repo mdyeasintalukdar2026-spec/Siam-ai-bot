@@ -144,6 +144,7 @@ class LiveMarketCandleEngine:
     _news_cache = {"ts": 0.0, "events": []}
     _price_history = {}
     _last_dir_by_key = {}
+    _streak_by_key = {}
 
     @classmethod
     def _record_and_get_history(cls, symbol: str, price: float) -> list:
@@ -243,9 +244,9 @@ class LiveMarketCandleEngine:
             elif delta < 0 and prev_delta < 0:
                 score -= 0.85
             elif delta > 0 and prev_delta < 0:
-                score += 0.7
+                score += 0.75
             elif delta < 0 and prev_delta > 0:
-                score -= 0.7
+                score -= 0.75
 
         if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
             indicators += 1
@@ -255,9 +256,9 @@ class LiveMarketCandleEngine:
             indicators += 1
             pos_ratio = (c_now - lo) / rng
             if pos_ratio >= 0.85:
-                score -= 1.4
+                score -= 1.45
             elif pos_ratio <= 0.15:
-                score += 1.4
+                score += 1.45
             elif pos_ratio > 0.55:
                 score += 0.7
             elif pos_ratio < 0.45:
@@ -266,9 +267,9 @@ class LiveMarketCandleEngine:
         if rsi is not None:
             indicators += 1
             if rsi >= 72:
-                score -= 1.75
+                score -= 1.8
             elif rsi <= 28:
-                score += 1.75
+                score += 1.8
             elif rsi > 54:
                 score += 0.75
             elif rsi < 46:
@@ -312,14 +313,22 @@ class LiveMarketCandleEngine:
 
         signal = "CALL" if avg_bias > 0 else "PUT"
 
-        # Prevent stuck single-direction streak on same market+timeframe when short swing reverses
+        # Strictly cap repeated single-direction streak on same market+timeframe so it never locks one-way
         prev_sig = cls._last_dir_by_key.get(market_tf_key)
-        if prev_sig == signal and len(primary_closes) >= 2 and abs(delta) > 0:
-            if (signal == "CALL" and delta < 0) or (signal == "PUT" and delta > 0):
-                signal = "PUT" if signal == "CALL" else "CALL"
-                avg_bias = -avg_bias
+        prev_streak = cls._streak_by_key.get(market_tf_key, 0)
+
+        if prev_sig == signal:
+            new_streak = prev_streak + 1
+        else:
+            new_streak = 1
+
+        if new_streak >= 2:
+            signal = "PUT" if signal == "CALL" else "CALL"
+            avg_bias = -avg_bias
+            new_streak = 1
 
         cls._last_dir_by_key[market_tf_key] = signal
+        cls._streak_by_key[market_tf_key] = new_streak
 
         live_pips = abs(delta) * pip_factor
         rsi_factor = abs((rsi - 50.0) * 0.22) if rsi is not None else 2.5
@@ -616,6 +625,7 @@ class LiveMarketCandleEngine:
             prev_sig = cls._last_dir_by_key.get(market_tf_key)
             fallback_sig = "PUT" if prev_sig == "CALL" else "CALL"
             cls._last_dir_by_key[market_tf_key] = fallback_sig
+            cls._streak_by_key[market_tf_key] = 1
             return {
                 "signal": fallback_sig,
                 "direction": "UP" if fallback_sig == "CALL" else "DOWN",
@@ -1023,7 +1033,6 @@ def bot_script():
                 function parseTimeframeString(rawStr) {
                     if(!rawStr) return null;
                     var s = String(rawStr).trim().toUpperCase();
-                    // Ignore live candle clock like "00:49" on canvas/chart labels
                     if(/^(\d{1,2}:){1,2}\d{2}$/.test(s)) {
                         var parts = s.split(':').map(function(n){ return parseInt(n, 10); });
                         var secs = (parts.length === 3)
@@ -1045,7 +1054,6 @@ def bot_script():
 
                 function detectActiveTimeframe() {
                     try {
-                        // Priority 1: explicit timer/expiry input or label near trade controls
                         var candidates = d.querySelectorAll('input, button, label, span, div');
                         for(var i = 0; i < candidates.length; i++) {
                             var el = candidates[i];
