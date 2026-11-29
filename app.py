@@ -543,9 +543,10 @@ def bot_script():
     js = """
     (function(){
         var renderServerUrl = "https://siam-ai-bot-0l7h.onrender.com";
-        var botAvatarUrl = "https://i.postimg.cc/Fz3xjQGZ/file-000000001cc082119080b22d35ecbaaa.png";
+        var botAvatarUrl = "https://i.postimg.cc/3R9RTM5X/IMG-20261128-153353-676.jpg";
         var botTitleText = "SIAM AI BOT";
         var botAccessKey = "siamtrader";
+        var POPUP_DURATION_MS = 4500;
 
         function initSiamAiBot() {
             try {
@@ -577,18 +578,25 @@ def bot_script():
                 var styleEl = d.createElement('style');
                 styleEl.id = 'siam-bot-style';
                 styleEl.innerHTML = '' +
-                    '@keyframes siamLaserSweep {' +
-                    '  0%   { top: 96%; opacity: 0.95; }' +
-                    '  50%  { top: 4%; opacity: 1; }' +
-                    '  100% { top: 96%; opacity: 0.95; }' +
+                    '@keyframes siamTopToBottomLaser {' +
+                    '  0%   { top: -18px; opacity: 0.15; }' +
+                    '  12%  { opacity: 1; }' +
+                    '  82%  { opacity: 1; }' +
+                    '  100% { top: 100%; opacity: 0; }' +
                     '}' +
-                    '@keyframes siamOrbScanPulse {' +
-                    '  0%, 100% { box-shadow: 0 0 26px #00ff66, 0 0 54px rgba(0,255,102,0.9), inset 0 0 18px rgba(0,255,102,0.65); border-color: #00ff66; }' +
-                    '  50%      { box-shadow: 0 0 38px #22c55e, 0 0 76px rgba(34,197,94,1), inset 0 0 24px rgba(74,222,128,0.85); border-color: #86efac; }' +
+                    '@keyframes siamOrbClickLamp {' +
+                    '  0%   { box-shadow: 0 0 38px #00ff66, 0 0 85px rgba(0,255,102,1), 0 0 120px rgba(34,197,94,0.85), inset 0 0 26px rgba(255,255,255,0.75); border-color: #ffffff; }' +
+                    '  50%  { box-shadow: 0 0 52px #00ff88, 0 0 105px rgba(0,255,136,1), 0 0 140px rgba(16,185,129,0.9), inset 0 0 32px rgba(255,255,255,0.9); border-color: #bbf7d0; }' +
+                    '  100% { box-shadow: 0 0 38px #00ff66, 0 0 85px rgba(0,255,102,1), 0 0 120px rgba(34,197,94,0.85), inset 0 0 26px rgba(255,255,255,0.75); border-color: #ffffff; }' +
                     '}' +
-                    '@keyframes siamBannerPop {' +
-                    '  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.75); }' +
-                    '  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }' +
+                    '@keyframes siamColorfulLabelGlow {' +
+                    '  0%   { text-shadow: 0 0 8px rgba(0,255,136,0.95), 0 0 18px rgba(56,189,248,0.85), 0 2px 6px rgba(0,0,0,0.98); }' +
+                    '  50%  { text-shadow: 0 0 10px rgba(250,204,21,0.95), 0 0 20px rgba(244,114,182,0.85), 0 2px 6px rgba(0,0,0,0.98); }' +
+                    '  100% { text-shadow: 0 0 8px rgba(0,255,136,0.95), 0 0 18px rgba(56,189,248,0.85), 0 2px 6px rgba(0,0,0,0.98); }' +
+                    '}' +
+                    '@keyframes siamChartBottomPop {' +
+                    '  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }' +
+                    '  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }' +
                     '}';
                 (d.head || hostRoot).appendChild(styleEl);
 
@@ -619,28 +627,31 @@ def bot_script():
                     } catch(e) {}
                 }
 
-                // Floating Glass Orb Button (Exact Video Style)
+                // Floating Glass Orb Button
                 var orb = d.createElement('div');
                 orb.id = 'siam-ai-bot-orb';
                 orb.dataset.key = botAccessKey;
-                orb.style.cssText = 'position:fixed;top:32%;left:26%;width:92px;height:92px;border-radius:50%;' +
+                orb.style.cssText = 'position:fixed;top:30%;left:24%;width:92px;height:92px;border-radius:50%;' +
                     'background:rgba(255, 255, 255, 0.14);' +
                     'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
-                    'border:2.5px solid rgba(255, 255, 255, 0.55);' +
-                    'box-shadow:0 8px 32px rgba(0, 0, 0, 0.45), inset 0 0 16px rgba(255, 255, 255, 0.35);' +
+                    'border:2.5px solid rgba(255, 255, 255, 0.65);' +
+                    'box-shadow:0 8px 32px rgba(0, 0, 0, 0.48), inset 0 0 16px rgba(255, 255, 255, 0.35);' +
                     'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
                     'z-index:2147483647;cursor:grab;user-select:none;touch-action:none;' +
-                    'transition:border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;';
+                    'transition:border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;';
 
                 orb.innerHTML = '' +
                     '<div id="siam-orb-ring" style="width:74px;height:74px;border-radius:50%;padding:2.5px;' +
-                    'background:rgba(255,255,255,0.22);border:1.5px solid rgba(255,255,255,0.65);' +
+                    'background:rgba(255,255,255,0.22);border:1.5px solid rgba(255,255,255,0.75);' +
                     'display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;">' +
                     '  <img src="' + botAvatarUrl + '" alt="SIAM AI BOT" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />' +
                     '</div>' +
-                    '<div id="siam-orb-label" style="position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);' +
-                    'white-space:nowrap;font-family:\\"Segoe UI\\",Arial,sans-serif;font-size:12px;font-weight:900;' +
-                    'color:#ffffff;letter-spacing:0.6px;text-shadow:0 2px 6px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.85);' +
+                    '<div id="siam-orb-label" style="position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);' +
+                    'white-space:nowrap;font-family:\\"Segoe UI\\",Arial,sans-serif;font-size:10px;font-weight:900;' +
+                    'padding:1px 7px;border-radius:999px;background:rgba(9,13,22,0.88);border:1px solid rgba(255,255,255,0.28);' +
+                    'background-image:linear-gradient(90deg,#4ade80 0%,#38bdf8 45%,#f472b6 100%);' +
+                    '-webkit-background-clip:text;background-clip:text;color:transparent;' +
+                    'letter-spacing:0.6px;animation:siamColorfulLabelGlow 2.4s infinite ease-in-out;' +
                     'pointer-events:none;">' + botTitleText + '</div>';
 
                 hostRoot.appendChild(orb);
@@ -649,47 +660,65 @@ def bot_script():
                     var ring = d.getElementById('siam-orb-ring');
                     orb.style.animation = 'none';
                     if(stateName === 'SCANNING') {
-                        orb.style.background = 'rgba(0, 255, 102, 0.26)';
-                        orb.style.borderColor = '#00ff66';
-                        orb.style.animation = 'siamOrbScanPulse 1.1s infinite ease-in-out';
-                        if(ring) ring.style.borderColor = '#00ff66';
+                        orb.style.background = 'rgba(0, 255, 102, 0.30)';
+                        orb.style.borderColor = '#ffffff';
+                        orb.style.animation = 'siamOrbClickLamp 0.95s infinite ease-in-out';
+                        if(ring) {
+                            ring.style.borderColor = '#ffffff';
+                            ring.style.boxShadow = '0 0 24px #00ff66, inset 0 0 14px rgba(255,255,255,0.6)';
+                        }
                     } else if(stateName === 'UP') {
-                        orb.style.background = 'rgba(0, 230, 91, 0.35)';
+                        orb.style.background = 'rgba(0, 230, 91, 0.42)';
                         orb.style.borderColor = '#00ff66';
-                        orb.style.boxShadow = '0 0 34px #00ff66, 0 0 70px rgba(0,255,102,0.95), inset 0 0 22px rgba(0,255,102,0.8)';
-                        if(ring) ring.style.borderColor = '#86efac';
+                        orb.style.boxShadow = '0 0 42px #00ff66, 0 0 88px rgba(0,255,102,1), 0 0 120px rgba(34,197,94,0.75), inset 0 0 26px rgba(0,255,102,0.85)';
+                        if(ring) {
+                            ring.style.borderColor = '#bbf7d0';
+                            ring.style.boxShadow = '0 0 22px #00ff66';
+                        }
                     } else if(stateName === 'DOWN') {
-                        orb.style.background = 'rgba(239, 68, 68, 0.38)';
+                        orb.style.background = 'rgba(239, 68, 68, 0.44)';
                         orb.style.borderColor = '#ff2a2a';
-                        orb.style.boxShadow = '0 0 34px #ff2a2a, 0 0 70px rgba(255,42,42,0.95), inset 0 0 22px rgba(255,42,42,0.8)';
-                        if(ring) ring.style.borderColor = '#fca5a5';
+                        orb.style.boxShadow = '0 0 42px #ff2a2a, 0 0 88px rgba(255,42,42,1), 0 0 120px rgba(239,68,68,0.75), inset 0 0 26px rgba(255,42,42,0.85)';
+                        if(ring) {
+                            ring.style.borderColor = '#fecaca';
+                            ring.style.boxShadow = '0 0 22px #ff2a2a';
+                        }
                     } else {
-                        // Normal glass state before click / after trade
                         orb.style.background = 'rgba(255, 255, 255, 0.14)';
-                        orb.style.borderColor = 'rgba(255, 255, 255, 0.55)';
-                        orb.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.45), inset 0 0 16px rgba(255, 255, 255, 0.35)';
-                        if(ring) ring.style.borderColor = 'rgba(255, 255, 255, 0.65)';
+                        orb.style.borderColor = 'rgba(255, 255, 255, 0.65)';
+                        orb.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.48), inset 0 0 16px rgba(255, 255, 255, 0.35)';
+                        if(ring) {
+                            ring.style.borderColor = 'rgba(255, 255, 255, 0.75)';
+                            ring.style.boxShadow = 'none';
+                        }
                     }
                 }
 
-                function showFullScreenGreenLaser() {
+                // Thick, smooth top-to-bottom laser beam that fades out at the bottom and restarts from top
+                function showTopToBottomLaser() {
                     removeLaserOverlay();
                     var overlay = d.createElement('div');
                     overlay.id = 'siam-laser-overlay';
                     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;pointer-events:none;overflow:hidden;' +
-                        'background:radial-gradient(circle at center, rgba(0,255,102,0.06) 0%, rgba(0,20,10,0.18) 100%);';
+                        'background:linear-gradient(180deg, rgba(0,255,102,0.08) 0%, rgba(0,255,102,0.02) 55%, rgba(0,20,10,0.16) 100%);';
 
                     var laserBeam = d.createElement('div');
-                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:96%;height:6px;' +
-                        'background:linear-gradient(90deg, rgba(0,255,102,0.75) 0%, #86efac 25%, #ffffff 50%, #86efac 75%, rgba(0,255,102,0.75) 100%);' +
-                        'box-shadow:0 -18px 38px rgba(0,255,102,0.75), 0 18px 38px rgba(0,255,102,0.75), 0 0 24px #00ff66, 0 0 56px #00e65b;' +
-                        'animation:siamLaserSweep 2.1s ease-in-out infinite;';
+                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:-18px;height:14px;' +
+                        'background:linear-gradient(90deg, rgba(0,255,102,0.45) 0%, #00ff66 18%, #a7f3d0 50%, #00ff66 82%, rgba(0,255,102,0.45) 100%);' +
+                        'box-shadow:0 -26px 48px rgba(0,255,102,0.55), 0 26px 56px rgba(0,255,102,0.9), 0 0 32px #00ff66, 0 0 72px rgba(0,230,91,0.95);' +
+                        'animation:siamTopToBottomLaser 1.45s cubic-bezier(0.32, 0.02, 0.45, 1) infinite;';
 
-                    var laserGlowBand = d.createElement('div');
-                    laserGlowBand.style.cssText = 'position:absolute;left:0;right:0;top:-34px;height:74px;pointer-events:none;' +
-                        'background:linear-gradient(180deg, rgba(0,255,102,0) 0%, rgba(0,255,102,0.28) 50%, rgba(0,255,102,0) 100%);';
+                    var trailingCurtain = d.createElement('div');
+                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-68px;height:68px;pointer-events:none;' +
+                        'background:linear-gradient(180deg, rgba(0,255,102,0) 0%, rgba(0,255,102,0.16) 65%, rgba(167,243,208,0.42) 100%);';
 
-                    laserBeam.appendChild(laserGlowBand);
+                    var hotCore = d.createElement('div');
+                    hotCore.style.cssText = 'position:absolute;left:4%;right:4%;top:4px;height:5px;border-radius:999px;pointer-events:none;' +
+                        'background:linear-gradient(90deg, rgba(255,255,255,0.2) 0%, #ffffff 50%, rgba(255,255,255,0.2) 100%);' +
+                        'box-shadow:0 0 18px #ffffff, 0 0 34px #00ff66;';
+
+                    laserBeam.appendChild(trailingCurtain);
+                    laserBeam.appendChild(hotCore);
                     overlay.appendChild(laserBeam);
                     hostRoot.appendChild(overlay);
                 }
@@ -699,45 +728,85 @@ def bot_script():
                     if(existing) existing.remove();
                 }
 
-                function showFiveSecondDirectionBanner(isUp) {
+                // Locate bottom of the Quotex chart so UP / DOWN popup sits right at the bottom edge of the chart
+                function getChartBottomAnchor() {
+                    try {
+                        var chartSelectors = [
+                            '[class*="chart-container"]',
+                            '[class*="chart__container"]',
+                            '[class*="trading-chart"]',
+                            'canvas'
+                        ];
+                        var bestRect = null;
+                        for(var s = 0; s < chartSelectors.length; s++) {
+                            var nodes = d.querySelectorAll(chartSelectors[s]);
+                            for(var i = 0; i < nodes.length; i++) {
+                                var el = nodes[i];
+                                if(!el || !el.getBoundingClientRect) continue;
+                                if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
+                                var r = el.getBoundingClientRect();
+                                if(r.width >= 180 && r.height >= 140 && r.top < window.innerHeight * 0.75) {
+                                    if(!bestRect || (r.width * r.height) > (bestRect.width * bestRect.height)) {
+                                        bestRect = r;
+                                    }
+                                }
+                            }
+                            if(bestRect) break;
+                        }
+
+                        if(bestRect) {
+                            var centerX = Math.max(120, Math.min(window.innerWidth - 120, bestRect.left + (bestRect.width * 0.5)));
+                            var bottomY = Math.min(window.innerHeight - 135, bestRect.bottom - 52);
+                            return { left: centerX, top: Math.max(90, bottomY) };
+                        }
+                    } catch(e) {}
+
+                    return {
+                        left: window.innerWidth * 0.5,
+                        top: Math.max(120, window.innerHeight * 0.62)
+                    };
+                }
+
+                function showChartBottomDirectionBanner(isUp) {
                     var oldBanner = d.getElementById('siam-signal-banner');
                     if(oldBanner) oldBanner.remove();
                     if(window.__siamBannerTimeout) clearTimeout(window.__siamBannerTimeout);
 
+                    var anchor = getChartBottomAnchor();
                     var banner = d.createElement('div');
                     banner.id = 'siam-signal-banner';
 
                     var bgGrad = isUp
-                        ? 'linear-gradient(135deg, rgba(5, 46, 22, 0.94), rgba(20, 83, 45, 0.96))'
-                        : 'linear-gradient(135deg, rgba(69, 10, 10, 0.94), rgba(127, 29, 29, 0.96))';
+                        ? 'linear-gradient(135deg, rgba(5, 46, 22, 0.95), rgba(20, 83, 45, 0.97))'
+                        : 'linear-gradient(135deg, rgba(69, 10, 10, 0.95), rgba(127, 29, 29, 0.97))';
                     var borderCol = isUp ? '#00ff66' : '#ff2a2a';
                     var glowShadow = isUp
-                        ? '0 0 36px rgba(0,255,102,0.95), 0 0 72px rgba(34,197,94,0.65)'
-                        : '0 0 36px rgba(255,42,42,0.95), 0 0 72px rgba(239,68,68,0.65)';
+                        ? '0 0 34px rgba(0,255,102,0.95), 0 0 68px rgba(34,197,94,0.65)'
+                        : '0 0 34px rgba(255,42,42,0.95), 0 0 68px rgba(239,68,68,0.65)';
                     var textCol = isUp ? '#4ade80' : '#f87171';
                     var titleLabel = isUp ? '▲ UP' : '▼ DOWN';
-                    var subLabel = isUp ? 'CALL TRADE EXECUTED' : 'PUT TRADE EXECUTED';
+                    var subLabel = isUp ? 'CALL SIGNAL' : 'PUT SIGNAL';
 
-                    banner.style.cssText = 'position:fixed;top:22%;left:50%;transform:translate(-50%, -50%);' +
-                        'min-width:220px;padding:14px 28px;border-radius:16px;text-align:center;' +
+                    banner.style.cssText = 'position:fixed;top:' + Math.round(anchor.top) + 'px;left:' + Math.round(anchor.left) + 'px;' +
+                        'transform:translate(-50%, 0);min-width:196px;padding:10px 22px;border-radius:14px;text-align:center;' +
                         'background:' + bgGrad + ';' +
-                        'border:3px solid ' + borderCol + ';' +
+                        'border:2.5px solid ' + borderCol + ';' +
                         'box-shadow:' + glowShadow + ';' +
                         'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
                         'z-index:2147483647;pointer-events:none;' +
                         'font-family:"Segoe UI",Arial,sans-serif;' +
-                        'animation:siamBannerPop 0.22s ease-out forwards;';
+                        'animation:siamChartBottomPop 0.2s ease-out forwards;';
 
                     banner.innerHTML = '' +
-                        '<div style="font-size:10px;font-weight:800;letter-spacing:1.2px;color:#e2e8f0;margin-bottom:2px;">' + botTitleText + '</div>' +
-                        '<div style="font-size:38px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 20px ' + borderCol + ';letter-spacing:1.5px;">' + titleLabel + '</div>' +
-                        '<div style="font-size:10.5px;font-weight:800;color:#ffffff;margin-top:4px;letter-spacing:0.6px;">' + subLabel + '</div>';
+                        '<div style="font-size:9px;font-weight:800;letter-spacing:1.1px;color:#e2e8f0;margin-bottom:1px;">' + botTitleText + '</div>' +
+                        '<div style="font-size:30px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 18px ' + borderCol + ';letter-spacing:1.2px;">' + titleLabel + '</div>' +
+                        '<div style="font-size:9.5px;font-weight:800;color:#ffffff;margin-top:2px;letter-spacing:0.6px;">' + subLabel + '</div>';
 
                     hostRoot.appendChild(banner);
 
                     window.__siamBannerTimeout = setTimeout(function(){
                         if(banner.parentNode) banner.remove();
-                    }, 5000);
+                    }, POPUP_DURATION_MS);
                 }
 
                 function detectCurrentMarket() {
@@ -835,7 +904,6 @@ def bot_script():
 
                 function startLaserScanAndTrade() {
                     if(isScanning) {
-                        // Clicking while scanning stops it immediately
                         stopScanningAndReset();
                         playBeep(420, 260, 0.12);
                         return;
@@ -844,9 +912,9 @@ def bot_script():
                     isScanning = true;
                     if(window.__siamGlowTimeout) clearTimeout(window.__siamGlowTimeout);
 
-                    // 1. Orb turns bright neon green & full-screen thick green laser sweeps
+                    // 1. Bright lamp glow on click + thick top-to-bottom laser sweep
                     setOrbState('SCANNING');
-                    showFullScreenGreenLaser();
+                    showTopToBottomLaser();
                     playBeep(620, 980, 0.14);
 
                     var marketStr = detectCurrentMarket();
@@ -858,7 +926,6 @@ def bot_script():
                             return { signal: (Math.random() > 0.5 ? "CALL" : "PUT") };
                         });
 
-                    // Scan runs for 3.2 seconds like the video, then locks trade
                     window.__siamScanTimeout = setTimeout(function(){
                         if(!isScanning) return;
 
@@ -870,28 +937,24 @@ def bot_script():
                             var sig = String((data && data.signal) || 'CALL').toUpperCase();
                             var isUp = (sig === 'CALL' || sig === 'UP' || sig === 'BUY');
 
-                            // Orb lights up Green (UP) or Red (DOWN)
+                            // Green for UP, Red for DOWN
                             setOrbState(isUp ? 'UP' : 'DOWN');
 
-                            // Sound alert
                             if(isUp) {
                                 playBeep(580, 1180, 0.18);
                             } else {
                                 playBeep(640, 280, 0.20);
                             }
 
-                            // Execute Auto Trade on Quotex
                             executeQuotexAutoTrade(isUp);
+                            showChartBottomDirectionBanner(isUp);
 
-                            // Show large UP / DOWN banner for 5 seconds
-                            showFiveSecondDirectionBanner(isUp);
-
-                            // Return orb back to normal glass state after 4 seconds
+                            // Reset orb color together with the popup (~4.5s)
                             window.__siamGlowTimeout = setTimeout(function(){
                                 if(!isScanning) setOrbState('IDLE');
-                            }, 4000);
+                            }, POPUP_DURATION_MS);
                         });
-                    }, 3200);
+                    }, 2900);
                 }
 
                 // Drag & Click Handler for the Glass Orb
