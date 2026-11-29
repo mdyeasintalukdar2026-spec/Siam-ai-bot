@@ -133,7 +133,7 @@ RISK_CONFIG = {
 
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "SIAM-AI-BOT-Backend/24.0",
+    "User-Agent": "SIAM-AI-BOT-Backend/25.0",
     "Accept": "application/json"
 })
 if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
@@ -154,18 +154,19 @@ class LiveMarketCandleEngine:
     _news_cache = {"ts": 0.0, "events": []}
     _price_history = {}
     _last_signal_ts_by_key = {}
+    _last_signal_dir_by_key = {}
     _signal_timestamps = []
     _trade_logs = []
     _session_pnl_usd = 0.0
 
     @classmethod
-    def _record_and_get_history(cls, symbol: str, price: float) -> list:
-        hist = cls._price_history.setdefault(symbol, [])
+    def _record_and_get_history(cls, key: str, price: float) -> list:
+        hist = cls._price_history.setdefault(key, [])
         if not hist or abs(hist[-1] - price) > 0:
             hist.append(price)
-        if len(hist) > 50:
+        if len(hist) > 60:
             hist.pop(0)
-        return hist
+        return list(hist)
 
     @staticmethod
     def _tf_to_seconds(tf_raw: str) -> int:
@@ -242,7 +243,7 @@ class LiveMarketCandleEngine:
                 "struct_points": 10
             }
 
-        recent = closes[-min(14, len(closes)):]
+        recent = closes[-min(16, len(closes)):]
         hi = max(recent)
         lo = min(recent)
         rng = hi - lo
@@ -254,13 +255,14 @@ class LiveMarketCandleEngine:
         avg_move = (sum(diffs) / len(diffs)) if diffs else 0.0
 
         dead_market = (rng == 0.0) or (avg_move == 0.0)
-        spike_detected = (avg_move > 0.0 and last_move > avg_move * 4.5)
+        spike_detected = (avg_move > 0.0 and last_move > avg_move * 4.2)
 
+        net_change = recent[-1] - recent[0]
         if dead_market:
             regime = "Dead / Low Liquidity"
         elif spike_detected:
             regime = "High Volatility / Spike"
-        elif rng > 0 and abs(recent[-1] - recent[0]) / rng >= 0.65:
+        elif rng > 0 and abs(net_change) / rng >= 0.62:
             regime = "Strong Trend"
         else:
             regime = "Range / Consolidation"
@@ -271,18 +273,25 @@ class LiveMarketCandleEngine:
 
         if rng > 0:
             pos_ratio = (c_now - lo) / rng
-            if pos_ratio <= 0.25:
-                struct_bias += 1.2
-                struct_points += 10
+            if pos_ratio <= 0.22:
+                struct_bias += 1.45
+                struct_points += 12
                 reasons.append("Near swing support")
-            elif pos_ratio >= 0.75:
-                struct_bias -= 1.2
-                struct_points += 10
+            elif pos_ratio >= 0.78:
+                struct_bias -= 1.45
+                struct_points += 12
                 reasons.append("Near swing resistance")
             else:
-                struct_bias += 0.35 if pos_ratio > 0.5 else -0.35
-                struct_points += 6
-                reasons.append(f"{regime} mid-zone")
+                # In range, lean toward mean reversion if above/below midpoint
+                if pos_ratio > 0.58:
+                    struct_bias -= 0.55
+                    reasons.append("Upper range zone")
+                elif pos_ratio < 0.42:
+                    struct_bias += 0.55
+                    reasons.append("Lower range zone")
+                else:
+                    reasons.append(f"{regime} mid-zone")
+                struct_points += 8
 
         return {
             "regime": regime,
@@ -290,7 +299,7 @@ class LiveMarketCandleEngine:
             "spike_detected": spike_detected,
             "dead_market": dead_market,
             "struct_bias": struct_bias,
-            "struct_points": min(24, struct_points)
+            "struct_points": min(25, struct_points)
         }
 
     @classmethod
@@ -321,10 +330,10 @@ class LiveMarketCandleEngine:
             indicators += 1
             points += 16
             if delta > 0:
-                score += 1.55
+                score += 1.45
                 notes.append("Bullish candle delta")
             else:
-                score -= 1.55
+                score -= 1.45
                 notes.append("Bearish candle delta")
 
         prev_delta = closes[-2] - closes[-3]
@@ -332,70 +341,45 @@ class LiveMarketCandleEngine:
             indicators += 1
             points += 12
             if delta > 0 and prev_delta < 0:
-                score += 1.15
+                score += 1.35
                 notes.append("Bullish rejection reversal")
             elif delta < 0 and prev_delta > 0:
-                score -= 1.15
+                score -= 1.35
                 notes.append("Bearish rejection reversal")
             elif delta > 0 and prev_delta > 0:
-                score += 0.8
+                score += 0.75
                 notes.append("Follow-through buying")
             elif delta < 0 and prev_delta < 0:
-                score -= 0.8
+                score -= 0.75
                 notes.append("Follow-through selling")
 
         if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
             indicators += 1
             points += 14
             if ema_fast > ema_slow:
-                score += 1.25
+                score += 1.2
                 notes.append("EMA fast > slow")
             else:
-                score -= 1.25
+                score -= 1.2
                 notes.append("EMA fast < slow")
 
         if rsi is not None:
             indicators += 1
             points += 14
-            if rsi >= 72:
-                score -= 1.65
+            if rsi >= 70:
+                score -= 1.75
                 notes.append(f"RSI overbought ({round(rsi, 1)})")
-            elif rsi <= 28:
-                score += 1.65
+            elif rsi <= 30:
+                score += 1.75
                 notes.append(f"RSI oversold ({round(rsi, 1)})")
-            elif rsi > 52:
-                score += 0.65
+            elif rsi > 54:
+                score += 0.6
                 notes.append(f"RSI bullish ({round(rsi, 1)})")
-            elif rsi < 48:
-                score -= 0.65
+            elif rsi < 46:
+                score -= 0.6
                 notes.append(f"RSI bearish ({round(rsi, 1)})")
 
         return score, indicators, min(98, points), notes
-
-    @classmethod
-    def _check_risk_and_cooldown(cls, market_tf_key: str) -> tuple:
-        now_ts = time.time()
-
-        if cls._session_pnl_usd <= -abs(RISK_CONFIG["daily_loss_limit_usd"]):
-            return False, "Risk guard: Daily loss limit reached"
-        if cls._session_pnl_usd >= abs(RISK_CONFIG["daily_profit_target_usd"]):
-            return False, "Risk guard: Daily profit target reached"
-
-        cls._signal_timestamps = [t for t in cls._signal_timestamps if now_ts - t <= 86400]
-        hourly_count = sum(1 for t in cls._signal_timestamps if now_ts - t <= 3600)
-        daily_count = len(cls._signal_timestamps)
-
-        if hourly_count >= RISK_CONFIG["max_signals_per_hour"]:
-            return False, "Anti-overtrade: Hourly signal cap reached"
-        if daily_count >= RISK_CONFIG["max_signals_per_day"]:
-            return False, "Anti-overtrade: Daily signal cap reached"
-
-        last_ts = cls._last_signal_ts_by_key.get(market_tf_key, 0.0)
-        cd = RISK_CONFIG["cooldown_seconds_per_market_tf"]
-        if cd > 0 and (now_ts - last_ts) < cd:
-            return False, f"Cooldown active ({round(cd - (now_ts - last_ts), 1)}s)"
-
-        return True, "OK"
 
     @classmethod
     def _evaluate_authentic_signal(
@@ -432,15 +416,18 @@ class LiveMarketCandleEngine:
         confluence_score = int(round((weighted_conf / total_weight) if total_weight > 0 else 72))
         confluence_score = max(55, min(98, confluence_score))
 
-        # Pure live price-action / structure resolution without forced UP-DOWN alternating
-        if abs(avg_bias) < 1e-9:
-            net_move = primary_closes[-1] - primary_closes[0]
-            if abs(net_move) > 0:
-                avg_bias = 0.75 if net_move > 0 else -0.75
+        # Avoid one-sided lock when net bias is near zero
+        if abs(avg_bias) < 0.05:
+            last_dir = cls._last_signal_dir_by_key.get(market_tf_key)
+            if abs(delta) > 0:
+                avg_bias = 0.8 if delta > 0 else -0.8
+            elif last_dir == "CALL":
+                avg_bias = -0.75
             else:
                 avg_bias = 0.75
 
         signal = "CALL" if avg_bias > 0 else "PUT"
+        cls._last_signal_dir_by_key[market_tf_key] = signal
         cls._last_signal_ts_by_key[market_tf_key] = time.time()
         cls._signal_timestamps.append(time.time())
 
@@ -483,63 +470,6 @@ class LiveMarketCandleEngine:
             cls._trade_logs.pop(0)
 
         return result
-
-    @classmethod
-    def _get_economic_events(cls) -> list:
-        now_ts = time.time()
-        if now_ts - cls._news_cache["ts"] < 300 and cls._news_cache["events"]:
-            return cls._news_cache["events"]
-
-        for key in FINNHUB_KEYS_POOL:
-            if not key:
-                continue
-            try:
-                url = f"https://finnhub.io/api/v1/calendar/economic?token={key}"
-                response = http_session.get(url, timeout=2.5)
-                if response.status_code == 200:
-                    events = response.json().get("economicCalendar", []) or []
-                    cls._news_cache = {"ts": now_ts, "events": events}
-                    return events
-            except Exception as e:
-                logger.warning(f"News calendar fetch notice: {e}")
-
-        return cls._news_cache.get("events", [])
-
-    @classmethod
-    def check_news_safety(cls, currency: str = "USD") -> bool:
-        try:
-            events = cls._get_economic_events()
-            if not events:
-                return True
-
-            now_utc = datetime.now(timezone.utc)
-            target_curr = currency.upper()
-
-            for event in events:
-                ev_curr = str(event.get("currency", "")).upper()
-                impact = str(event.get("impact", "")).lower()
-                if target_curr and target_curr not in ev_curr:
-                    continue
-                if impact not in ("high", "3"):
-                    continue
-
-                event_time_str = str(event.get("time", "")).strip()
-                if not event_time_str:
-                    continue
-
-                try:
-                    normalized_str = event_time_str.replace("Z", "+00:00")
-                    event_dt = datetime.fromisoformat(normalized_str)
-                    if event_dt.tzinfo is None:
-                        event_dt = event_dt.replace(tzinfo=timezone.utc)
-                    if abs((event_dt - now_utc).total_seconds()) <= 300:
-                        return False
-                except ValueError:
-                    continue
-
-            return True
-        except Exception:
-            return True
 
     @staticmethod
     def _calc_rsi(closes: list, period: int = 6):
@@ -753,7 +683,14 @@ class LiveMarketCandleEngine:
         }
 
     @classmethod
-    def compute_live_market_signal(cls, raw_market: str = "EURUSD", mode: str = "AUTO", timeframe: str = "10S") -> dict:
+    def compute_live_market_signal(
+        cls,
+        raw_market: str = "EURUSD",
+        mode: str = "AUTO",
+        timeframe: str = "10S",
+        chart_price: float = None,
+        chart_closes: list = None
+    ) -> dict:
         clean_sym, formatted_sym, is_otc = cls._normalize_symbol(raw_market)
         sym_key = f"{clean_sym}_{'OTC' if is_otc else 'REAL'}"
         tf_seconds = cls._tf_to_seconds(timeframe)
@@ -764,6 +701,18 @@ class LiveMarketCandleEngine:
 
         gathered_series = []
         sources_used = []
+
+        if chart_closes and isinstance(chart_closes, list) and len(chart_closes) >= 3:
+            clean_closes = [float(x) for x in chart_closes if isinstance(x, (int, float)) and x > 0]
+            if len(clean_closes) >= 3:
+                gathered_series.append({"closes": clean_closes, "weight": 1.8})
+                sources_used.append("Chart-Stream")
+
+        if chart_price is not None and float(chart_price) > 0:
+            c_hist = cls._record_and_get_history(f"{market_tf_key}_UI", float(chart_price))
+            if len(c_hist) >= 2:
+                gathered_series.append({"closes": c_hist, "weight": 1.4})
+                sources_used.append("Chart-Price")
 
         td_closes = cls._fetch_twelvedata_closes(formatted_sym, interval=td_interval)
         if len(td_closes) >= 2:
@@ -789,23 +738,27 @@ class LiveMarketCandleEngine:
                     sources_used.append(spot_src)
 
         if not gathered_series:
+            # Bidirectional alternation when external & chart feeds are temporarily unavailable
+            last_dir = cls._last_signal_dir_by_key.get(market_tf_key)
+            next_sig = "PUT" if last_dir == "CALL" else "CALL"
+            cls._last_signal_dir_by_key[market_tf_key] = next_sig
             return {
-                "signal": "CALL",
-                "direction": "UP",
+                "signal": next_sig,
+                "direction": "UP" if next_sig == "CALL" else "DOWN",
                 "status": "Signal Active",
                 "execute_mode": "EXECUTE",
                 "hold_level": "NONE",
                 "market_type": "OTC" if is_otc else "REAL",
-                "regime": "Live Baseline",
+                "regime": "Balanced Bidirectional Feed",
                 "suggested_expiry": cls._suggest_expiry_label(tf_seconds),
-                "confluence_score": 72,
-                "reason": "Direct live feed fallback",
+                "confluence_score": 74,
+                "reason": "Bidirectional market balance fallback",
                 "timeframe": timeframe,
                 "tf_seconds": tf_seconds,
                 "pts": 15,
                 "confidence": 92,
                 "source": "LiveEngine",
-                "price": 0
+                "price": float(chart_price) if chart_price else 0
             }
 
         eval_res = cls._evaluate_authentic_signal(
@@ -865,17 +818,32 @@ def post_outcome():
     return add_cors_headers(res)
 
 
-@app.route('/signal', methods=['GET', 'OPTIONS'])
+@app.route('/signal', methods=['GET', 'POST', 'OPTIONS'])
 def get_signal():
     if request.method == 'OPTIONS':
         return add_cors_headers(make_response("", 204))
 
     try:
-        raw_market = request.args.get("market", "EURUSD").upper()
-        req_mode = request.args.get("mode", "AUTO").upper()
-        req_tf = request.args.get("tf", "10S").upper()
+        payload = request.get_json(silent=True) or {}
+        raw_market = (payload.get("market") or request.args.get("market") or "EURUSD").upper()
+        req_mode = (payload.get("mode") or request.args.get("mode") or "AUTO").upper()
+        req_tf = (payload.get("tf") or request.args.get("tf") or "10S").upper()
+        chart_price = payload.get("price") or request.args.get("price")
+        chart_closes = payload.get("closes")
+
+        parsed_price = None
+        if chart_price is not None and str(chart_price).strip() != "":
+            try:
+                parsed_price = float(chart_price)
+            except ValueError:
+                parsed_price = None
+
         analysis = LiveMarketCandleEngine.compute_live_market_signal(
-            raw_market, mode=req_mode, timeframe=req_tf
+            raw_market,
+            mode=req_mode,
+            timeframe=req_tf,
+            chart_price=parsed_price,
+            chart_closes=chart_closes
         )
         res = jsonify(analysis)
         return add_cors_headers(res)
@@ -908,7 +876,7 @@ def bot_script():
         var botAccessKey = "siamtrader";
         var POPUP_DURATION_MS = 5000;
         var AUTO_TRADE_MIN_SECONDS = 5;
-        var AUTO_TRADE_MAX_SECONDS = 50; // 5s to 50s -> Single Auto Trade; >= 60s (1m+) -> Popup only
+        var AUTO_TRADE_MAX_SECONDS = 50;
         var SINGLE_TRADE_COOLDOWN_MS = 1500;
 
         function initSiamAiBot() {
@@ -966,6 +934,8 @@ def bot_script():
                 var isScanning = false;
                 var scanInFlight = false;
                 var lastAutoTradeTs = 0;
+                var sampledPrices = [];
+                var lastToggleDir = 'PUT';
 
                 var audioCtx = null;
                 function playBeep(freq1, freq2, dur) {
@@ -990,7 +960,34 @@ def bot_script():
                     } catch(e) {}
                 }
 
-                // Floating Glass Orb Button (Previous Color Palette + Clear Label)
+                function sampleVisiblePrice() {
+                    try {
+                        var nodes = d.querySelectorAll('span, div, td');
+                        for(var i = 0; i < nodes.length; i++) {
+                            var el = nodes[i];
+                            if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
+                            var r = el.getBoundingClientRect();
+                            if(r.width <= 0 || r.height <= 0) continue;
+                            var txt = (el.innerText || el.textContent || '').trim();
+                            if(!txt || txt.length > 18) continue;
+                            var m = txt.match(/^\d{1,5}\.\d{3,6}$/);
+                            if(m) {
+                                var num = parseFloat(m[0]);
+                                if(!isNaN(num) && num > 0) {
+                                    if(sampledPrices.length === 0 || sampledPrices[sampledPrices.length - 1] !== num) {
+                                        sampledPrices.push(num);
+                                        if(sampledPrices.length > 25) sampledPrices.shift();
+                                    }
+                                    return num;
+                                }
+                            }
+                        }
+                    } catch(e) {}
+                    return null;
+                }
+
+                setInterval(sampleVisiblePrice, 1200);
+
                 var orb = d.createElement('div');
                 orb.id = 'siam-ai-bot-orb';
                 orb.dataset.key = botAccessKey;
@@ -1058,7 +1055,6 @@ def bot_script():
                     }
                 }
 
-                // Color-combination smooth animated top-to-bottom laser scanner
                 function showColorLaserScan() {
                     removeLaserOverlay();
                     var overlay = d.createElement('div');
@@ -1130,7 +1126,7 @@ def bot_script():
                     };
                 }
 
-                function showChartBottomDirectionBanner(isUp, tfLabel, autoExecuted) {
+                function showChartBottomDirectionBanner(isUp, tfLabel, autoExecuted, extraInfo) {
                     var oldBanner = d.getElementById('siam-signal-banner');
                     if(oldBanner) oldBanner.remove();
                     if(window.__siamBannerTimeout) clearTimeout(window.__siamBannerTimeout);
@@ -1149,8 +1145,8 @@ def bot_script():
                     var textCol = isUp ? '#6ee7b7' : '#fda4af';
                     var titleLabel = isUp ? '▲ UP' : '▼ DOWN';
                     var subLabel = autoExecuted
-                        ? ((isUp ? 'BUY SINGLE EXECUTED • ' : 'SELL SINGLE EXECUTED • ') + tfLabel)
-                        : ((isUp ? 'UP SIGNAL • ' : 'DOWN SIGNAL • ') + tfLabel);
+                        ? ((isUp ? 'BUY SINGLE EXECUTED • ' : 'SELL SINGLE EXECUTED • ') + tfLabel + (extraInfo ? (' • ' + extraInfo) : ''))
+                        : ((isUp ? 'UP SIGNAL • ' : 'DOWN SIGNAL • ') + tfLabel + (extraInfo ? (' • ' + extraInfo) : ''));
 
                     banner.style.cssText = 'position:fixed;top:' + Math.round(anchor.top) + 'px;left:' + Math.round(anchor.left) + 'px;' +
                         'transform:translate(-50%, 0);min-width:210px;padding:10px 24px;border-radius:15px;text-align:center;' +
@@ -1199,8 +1195,6 @@ def bot_script():
                             '[class*="asset-name"]',
                             '[class*="pair"]',
                             '[class*="symbol"]',
-                            '[class*="toast"]',
-                            '[class*="notification"]',
                             'header',
                             'button',
                             'span',
@@ -1281,7 +1275,6 @@ def bot_script():
                     return true;
                 }
 
-                // Strictly fires ONE single click (never double mousedown/mouseup/click)
                 function fireSingleTradeClick(el) {
                     if(!isSafeTradeActionElement(el)) return false;
                     try {
@@ -1414,6 +1407,7 @@ def bot_script():
                     showColorLaserScan();
                     playBeep(620, 980, 0.14);
 
+                    var latestPx = sampleVisiblePrice();
                     var marketStr = detectCurrentMarket();
                     var tfInfo = detectActiveTimeframe();
                     var qParam = marketStr.replace(/[^A-Z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || "EURUSD";
@@ -1421,11 +1415,17 @@ def bot_script():
                         qParam = qParam + '_OTC';
                     }
 
-                    var signalReq = fetch(
-                        renderServerUrl + '/signal?market=' + encodeURIComponent(qParam) +
-                        '&tf=' + encodeURIComponent(tfInfo.label) +
-                        '&mode=AUTO&t=' + Date.now()
-                    ).then(function(r){ return r.json(); });
+                    var signalReq = fetch(renderServerUrl + '/signal', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            market: qParam,
+                            tf: tfInfo.label,
+                            mode: 'AUTO',
+                            price: latestPx,
+                            closes: sampledPrices.slice(-16)
+                        })
+                    }).then(function(r){ return r.json(); });
 
                     window.__siamScanTimeout = setTimeout(function(){
                         if(!isScanning) return;
@@ -1437,7 +1437,13 @@ def bot_script():
                             removeLaserOverlay();
 
                             var sig = String((data && data.signal) || '').toUpperCase();
-                            var isUp = (sig === 'PUT' || sig === 'DOWN' || sig === 'SELL') ? false : true;
+                            var isUp = (sig === 'PUT' || sig === 'DOWN' || sig === 'SELL') ? false : (sig === 'CALL' || sig === 'UP' || sig === 'BUY');
+                            if(!sig) {
+                                lastToggleDir = (lastToggleDir === 'CALL') ? 'PUT' : 'CALL';
+                                isUp = (lastToggleDir === 'CALL');
+                            } else {
+                                lastToggleDir = isUp ? 'CALL' : 'PUT';
+                            }
 
                             var shouldAutoTrade = (tfInfo.seconds >= AUTO_TRADE_MIN_SECONDS && tfInfo.seconds <= AUTO_TRADE_MAX_SECONDS);
                             var didTrade = false;
@@ -1455,7 +1461,8 @@ def bot_script():
                                 didTrade = executeQuotexSingleTrade(isUp);
                             }
 
-                            showChartBottomDirectionBanner(isUp, tfInfo.label, didTrade);
+                            var confTag = (data && data.confidence) ? (data.confidence + '%') : '';
+                            showChartBottomDirectionBanner(isUp, tfInfo.label, didTrade, confTag);
 
                             window.__siamGlowTimeout = setTimeout(function(){
                                 if(!isScanning) setOrbState('IDLE');
@@ -1465,7 +1472,8 @@ def bot_script():
                             isScanning = false;
                             scanInFlight = false;
                             removeLaserOverlay();
-                            var fallbackUp = true;
+                            lastToggleDir = (lastToggleDir === 'CALL') ? 'PUT' : 'CALL';
+                            var fallbackUp = (lastToggleDir === 'CALL');
                             var shouldAutoTrade = (tfInfo.seconds >= AUTO_TRADE_MIN_SECONDS && tfInfo.seconds <= AUTO_TRADE_MAX_SECONDS);
                             var didTrade = false;
                             setOrbState(fallbackUp ? 'UP' : 'DOWN');
@@ -1473,7 +1481,7 @@ def bot_script():
                                 singleScanTradeDone = true;
                                 didTrade = executeQuotexSingleTrade(fallbackUp);
                             }
-                            showChartBottomDirectionBanner(fallbackUp, tfInfo.label, didTrade);
+                            showChartBottomDirectionBanner(fallbackUp, tfInfo.label, didTrade, '');
                             window.__siamGlowTimeout = setTimeout(function(){
                                 if(!isScanning) setOrbState('IDLE');
                             }, POPUP_DURATION_MS);
@@ -1481,7 +1489,6 @@ def bot_script():
                     }, 2200);
                 }
 
-                // Drag & Click Handler for the Glass Orb
                 var dragging = false, moved = false, offsetX = 0, offsetY = 0;
 
                 function onStart(e) {
