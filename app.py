@@ -143,6 +143,7 @@ def add_cors_headers(response, is_js: bool = False):
 class LiveMarketCandleEngine:
     _news_cache = {"ts": 0.0, "events": []}
     _price_history = {}
+    _last_dir_by_symbol = {}
 
     @classmethod
     def _record_and_get_history(cls, symbol: str, price: float) -> list:
@@ -206,8 +207,14 @@ class LiveMarketCandleEngine:
 
     @classmethod
     def _score_series_bias(cls, closes: list, tf_seconds: int = 10) -> tuple:
-        if not closes or len(closes) < 3:
+        if not closes or len(closes) < 2:
             return 0.0, 0
+
+        if len(closes) == 2:
+            d0 = closes[1] - closes[0]
+            if d0 == 0:
+                return 0.0, 1
+            return (1.35 if d0 > 0 else -1.35), 1
 
         c_now = closes[-1]
         c_prev = closes[-2]
@@ -236,9 +243,9 @@ class LiveMarketCandleEngine:
             elif delta < 0 and prev_delta < 0:
                 score -= 0.85
             elif delta > 0 and prev_delta < 0:
-                score += 0.5
+                score += 0.65
             elif delta < 0 and prev_delta > 0:
-                score -= 0.5
+                score -= 0.65
 
         if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
             indicators += 1
@@ -248,56 +255,64 @@ class LiveMarketCandleEngine:
             indicators += 1
             pos_ratio = (c_now - lo) / rng
             if tf_seconds <= 50:
-                if pos_ratio >= 0.85:
-                    score -= 1.35
-                elif pos_ratio <= 0.15:
-                    score += 1.35
-                elif pos_ratio > 0.60:
-                    score += 0.6
-                elif pos_ratio < 0.40:
-                    score -= 0.6
+                if pos_ratio >= 0.82:
+                    score -= 1.45
+                elif pos_ratio <= 0.18:
+                    score += 1.45
+                elif pos_ratio > 0.56:
+                    score += 0.65
+                elif pos_ratio < 0.44:
+                    score -= 0.65
             else:
-                if pos_ratio > 0.65:
-                    score += 0.9
-                elif pos_ratio < 0.35:
-                    score -= 0.9
+                if pos_ratio > 0.62:
+                    score += 0.95
+                elif pos_ratio < 0.38:
+                    score -= 0.95
 
         if rsi is not None:
             indicators += 1
             if tf_seconds <= 50:
-                if rsi >= 72:
+                if rsi >= 70:
                     score -= 1.85
-                elif rsi <= 28:
+                elif rsi <= 30:
                     score += 1.85
-                elif rsi > 56:
-                    score += 0.7
-                elif rsi < 44:
-                    score -= 0.7
+                elif rsi > 54:
+                    score += 0.75
+                elif rsi < 46:
+                    score -= 0.75
             else:
-                if rsi >= 76:
-                    score -= 1.45
-                elif rsi <= 24:
-                    score += 1.45
-                elif rsi > 57:
+                if rsi >= 74:
+                    score -= 1.5
+                elif rsi <= 26:
+                    score += 1.5
+                elif rsi > 55:
                     score += 0.95
-                elif rsi < 43:
+                elif rsi < 45:
                     score -= 0.95
 
-        step = 0.01 if c_now >= 20 else 0.0005
-        dist_to_round = abs(c_now - round(c_now / step) * step)
-        if dist_to_round <= step * 0.12:
-            indicators += 1
-            score += (-0.75 if delta > 0 else 0.75)
+        # Prevent flat/identical candles from returning zero bias
+        if abs(score) < 0.25:
+            tick_diff = closes[-1] - closes[0]
+            if abs(tick_diff) > 0:
+                indicators += 1
+                score += 0.9 if tick_diff > 0 else -0.9
 
         return score, indicators
 
     @classmethod
-    def _evaluate_authentic_signal(cls, series_list: list, pip_factor: float, tf_seconds: int) -> dict:
+    def _evaluate_authentic_signal(
+        cls,
+        series_list: list,
+        pip_factor: float,
+        tf_seconds: int,
+        symbol_key: str = "EURUSD",
+        is_otc: bool = False
+    ) -> dict:
         primary_closes = series_list[0]["closes"]
         c0 = primary_closes[-1]
-        c1 = primary_closes[-2]
+        c1 = primary_closes[-2] if len(primary_closes) >= 2 else c0
         delta = c0 - c1
-        rsi = cls._calc_rsi(primary_closes, period=min(6, len(primary_closes) - 1))
+        rsi = cls._calc_rsi(primary_closes, period=min(6, max(1, len(primary_closes) - 1)))
 
         weighted_score = 0.0
         total_weight = 0.0
@@ -311,36 +326,52 @@ class LiveMarketCandleEngine:
             weighted_score += s_bias * w
             total_weight += w
             total_indicators += ind_cnt
-            if s_bias > 0.35:
+            if s_bias > 0.25:
                 bullish_sources += 1
-            elif s_bias < -0.35:
+            elif s_bias < -0.25:
                 bearish_sources += 1
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
 
-        # Avoid fixed or weak/random signals when live market edge is unclear
-        min_conviction = 1.05 if tf_seconds <= 50 else 1.15
-        if total_indicators < 3 or abs(avg_bias) < min_conviction:
+        # Low-to-medium balanced HOLD only when market has genuinely zero directional edge
+        min_conviction = 0.35 if tf_seconds <= 50 else 0.42
+        if total_indicators < 1 or abs(avg_bias) < min_conviction:
             return {
                 "signal": "HOLD",
                 "direction": "NEUTRAL",
-                "status": "NO_CLEAR_EDGE",
+                "status": "BALANCED_HOLD_LOW",
+                "hold_level": "LOW",
+                "market_type": "OTC" if is_otc else "REAL",
                 "pts": 0,
                 "confidence": 0,
                 "price": c0
             }
 
-        if bullish_sources > 0 and bearish_sources > 0 and abs(avg_bias) < 1.55:
+        # Avoid one-sided lock: if opposite direction has strong reversal pressure, allow bidirectional swing
+        if bullish_sources > 0 and bearish_sources > 0 and abs(avg_bias) < 0.55:
             return {
                 "signal": "HOLD",
                 "direction": "NEUTRAL",
-                "status": "CONFLICTING_FEEDS",
+                "status": "BALANCED_HOLD_MEDIUM",
+                "hold_level": "MEDIUM",
+                "market_type": "OTC" if is_otc else "REAL",
                 "pts": 0,
                 "confidence": 0,
                 "price": c0
             }
 
-        signal = "CALL" if avg_bias > 0 else "PUT"
+        # Prevent consecutive one-way lock on back-to-back calls when market is oscillating
+        prev_sig = cls._last_dir_by_symbol.get(symbol_key)
+        candidate_sig = "CALL" if avg_bias > 0 else "PUT"
+        if prev_sig == candidate_sig and abs(avg_bias) < 0.72 and len(primary_closes) >= 3:
+            last_two_diff = primary_closes[-1] - primary_closes[-3]
+            if (candidate_sig == "CALL" and last_two_diff < 0) or (candidate_sig == "PUT" and last_two_diff > 0):
+                candidate_sig = "PUT" if candidate_sig == "CALL" else "CALL"
+                avg_bias = -avg_bias
+
+        cls._last_dir_by_symbol[symbol_key] = candidate_sig
+
+        signal = candidate_sig
         live_pips = abs(delta) * pip_factor
         rsi_factor = abs((rsi - 50.0) * 0.22) if rsi is not None else 2.5
         consensus_boost = min(8.0, abs(avg_bias) * 3.0)
@@ -352,6 +383,8 @@ class LiveMarketCandleEngine:
             "signal": signal,
             "direction": "UP" if signal == "CALL" else "DOWN",
             "status": "EXECUTE",
+            "hold_level": "NONE",
+            "market_type": "OTC" if is_otc else "REAL",
             "pts": pts_val,
             "confidence": conf_pct,
             "price": c0
@@ -497,10 +530,10 @@ class LiveMarketCandleEngine:
                 resp = http_session.get(url_ts, timeout=2.8)
                 if resp.status_code == 200:
                     values = resp.json().get("values", []) or []
-                    if len(values) >= 3:
+                    if len(values) >= 2:
                         chronological = list(reversed(values))
                         closes = [float(v["close"]) for v in chronological if "close" in v]
-                        if len(closes) >= 3:
+                        if len(closes) >= 2:
                             return closes
             except Exception as e:
                 logger.warning(f"TwelveData series notice ({formatted_sym}): {e}")
@@ -518,7 +551,7 @@ class LiveMarketCandleEngine:
                 resp = http_session.get(url_b, timeout=2.2)
                 if resp.status_code == 200:
                     klines = resp.json()
-                    if isinstance(klines, list) and len(klines) >= 3:
+                    if isinstance(klines, list) and len(klines) >= 2:
                         return [float(k[4]) for k in klines if len(k) > 4]
         except Exception:
             pass
@@ -597,6 +630,7 @@ class LiveMarketCandleEngine:
     @classmethod
     def compute_live_market_signal(cls, raw_market: str = "EURUSD", mode: str = "AUTO", timeframe: str = "10S") -> dict:
         clean_sym, formatted_sym, is_otc = cls._normalize_symbol(raw_market)
+        sym_key = f"{clean_sym}_{'OTC' if is_otc else 'REAL'}"
         tf_seconds = cls._tf_to_seconds(timeframe)
         td_interval = cls._map_twelvedata_interval(tf_seconds)
         bn_interval = cls._map_binance_interval(tf_seconds)
@@ -606,30 +640,36 @@ class LiveMarketCandleEngine:
         sources_used = []
 
         td_closes = cls._fetch_twelvedata_closes(formatted_sym, interval=td_interval)
-        if len(td_closes) >= 3:
+        if len(td_closes) >= 2:
             gathered_series.append({"closes": td_closes, "weight": 1.5})
             sources_used.append("TwelveData")
 
         bn_closes = cls._fetch_binance_closes(clean_sym, interval=bn_interval)
-        if len(bn_closes) >= 3:
+        if len(bn_closes) >= 2:
             gathered_series.append({"closes": bn_closes, "weight": 1.2})
             sources_used.append("Binance")
 
         pg_closes = cls._fetch_polygon_closes(clean_sym)
-        if len(pg_closes) >= 3:
+        if len(pg_closes) >= 2:
             gathered_series.append({"closes": pg_closes, "weight": 1.1})
             sources_used.append("Polygon")
 
         spot_px, spot_src = cls._fetch_live_spot_price(clean_sym, formatted_sym)
         if spot_px is not None:
-            hist = cls._record_and_get_history(clean_sym, spot_px)
-            if len(hist) >= 3:
+            hist = cls._record_and_get_history(sym_key, spot_px)
+            if len(hist) >= 2:
                 gathered_series.append({"closes": hist, "weight": 1.3})
                 if spot_src:
                     sources_used.append(spot_src)
 
         if gathered_series:
-            eval_res = cls._evaluate_authentic_signal(gathered_series, pip_factor, tf_seconds)
+            eval_res = cls._evaluate_authentic_signal(
+                gathered_series,
+                pip_factor,
+                tf_seconds,
+                symbol_key=sym_key,
+                is_otc=is_otc
+            )
             src_label = "/".join(sources_used[:2]) if sources_used else "LiveFeed"
             eval_res["timeframe"] = timeframe
             eval_res["tf_seconds"] = tf_seconds
@@ -639,7 +679,9 @@ class LiveMarketCandleEngine:
         return {
             "signal": "HOLD",
             "direction": "NEUTRAL",
-            "status": "NO_LIVE_FEED",
+            "status": "BALANCED_HOLD_LOW",
+            "hold_level": "LOW",
+            "market_type": "OTC" if is_otc else "REAL",
             "timeframe": timeframe,
             "tf_seconds": tf_seconds,
             "pts": 0,
@@ -691,7 +733,8 @@ def get_signal():
         res = jsonify({
             "signal": "HOLD",
             "direction": "NEUTRAL",
-            "status": "RETRY",
+            "status": "BALANCED_HOLD_LOW",
+            "hold_level": "LOW",
             "pts": 0,
             "confidence": 0
         })
@@ -712,7 +755,7 @@ def bot_script():
         var POPUP_DURATION_MS = 5000;
         var AUTO_TRADE_MIN_SECONDS = 5;
         var AUTO_TRADE_MAX_SECONDS = 50; // 5s to 50s -> Single Auto Trade; >= 60s (1m+) -> Popup only
-        var SINGLE_TRADE_COOLDOWN_MS = 4500;
+        var SINGLE_TRADE_COOLDOWN_MS = 1500;
 
         function initSiamAiBot() {
             try {
@@ -850,6 +893,14 @@ def bot_script():
                             ring.style.borderColor = '#fecaca';
                             ring.style.boxShadow = '0 0 30px #ff2a2a';
                         }
+                    } else if(stateName === 'HOLD') {
+                        orb.style.background = 'rgba(245, 158, 11, 0.42)';
+                        orb.style.borderColor = '#fbbf24';
+                        orb.style.boxShadow = '0 0 44px rgba(251,191,36,0.9), 0 0 85px rgba(245,158,11,0.75)';
+                        if(ring) {
+                            ring.style.borderColor = '#fde68a';
+                            ring.style.boxShadow = '0 0 24px #fbbf24';
+                        }
                     } else {
                         orb.style.background = 'rgba(255, 255, 255, 0.14)';
                         orb.style.borderColor = 'rgba(255, 255, 255, 0.72)';
@@ -933,7 +984,7 @@ def bot_script():
                     };
                 }
 
-                function showChartBottomDirectionBanner(isUp, tfLabel, autoExecuted) {
+                function showChartBottomDirectionBanner(isUp, tfLabel, autoExecuted, marketLabel) {
                     var oldBanner = d.getElementById('siam-signal-banner');
                     if(oldBanner) oldBanner.remove();
                     if(window.__siamBannerTimeout) clearTimeout(window.__siamBannerTimeout);
@@ -952,7 +1003,7 @@ def bot_script():
                     var textCol = isUp ? '#6ee7b7' : '#fda4af';
                     var titleLabel = isUp ? '▲ UP' : '▼ DOWN';
                     var subLabel = autoExecuted
-                        ? ((isUp ? 'BUY SINGLE EXECUTED (' : 'SELL SINGLE EXECUTED (') + tfLabel + ')')
+                        ? ((isUp ? 'BUY SINGLE EXECUTED (' : 'SELL SINGLE EXECUTED (') + tfLabel + (marketLabel ? ' • ' + marketLabel : '') + ')')
                         : ((isUp ? 'UP SIGNAL (' : 'DOWN SIGNAL (') + tfLabel + ' - POPUP ONLY)');
 
                     banner.style.cssText = 'position:fixed;top:' + Math.round(anchor.top) + 'px;left:' + Math.round(anchor.left) + 'px;' +
@@ -977,6 +1028,38 @@ def bot_script():
                     }, POPUP_DURATION_MS);
                 }
 
+                function showHoldPopupBanner(tfLabel, holdLevel) {
+                    var oldBanner = d.getElementById('siam-signal-banner');
+                    if(oldBanner) oldBanner.remove();
+                    if(window.__siamBannerTimeout) clearTimeout(window.__siamBannerTimeout);
+
+                    var anchor = getChartBottomAnchor();
+                    var banner = d.createElement('div');
+                    banner.id = 'siam-signal-banner';
+                    var lvlText = (holdLevel === 'MEDIUM') ? 'MEDIUM HOLD' : 'LOW HOLD';
+
+                    banner.style.cssText = 'position:fixed;top:' + Math.round(anchor.top) + 'px;left:' + Math.round(anchor.left) + 'px;' +
+                        'transform:translate(-50%, 0);min-width:205px;padding:10px 22px;border-radius:15px;text-align:center;' +
+                        'background:linear-gradient(135deg, rgba(69, 39, 5, 0.97), rgba(217, 119, 6, 0.94));' +
+                        'border:2.5px solid #fbbf24;' +
+                        'box-shadow:0 0 38px rgba(251,191,36,0.95), 0 0 76px rgba(245,158,11,0.75);' +
+                        'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
+                        'z-index:2147483647;pointer-events:none;' +
+                        'font-family:"Segoe UI",Arial,sans-serif;' +
+                        'animation:siamChartBottomPop 0.2s ease-out forwards;';
+
+                    banner.innerHTML = '' +
+                        '<div style="font-size:9px;font-weight:800;letter-spacing:1.2px;color:#fef3c7;margin-bottom:1px;">' + botTitleText + '</div>' +
+                        '<div style="font-size:28px;font-weight:900;line-height:1.05;color:#fde68a;text-shadow:0 0 18px #fbbf24;letter-spacing:1.2px;">⏸ HOLD</div>' +
+                        '<div style="font-size:9.5px;font-weight:800;color:#ffffff;margin-top:2px;letter-spacing:0.6px;">' + lvlText + ' • WAIT FOR CLEAR EDGE (' + tfLabel + ')</div>';
+
+                    hostRoot.appendChild(banner);
+
+                    window.__siamBannerTimeout = setTimeout(function(){
+                        if(banner.parentNode) banner.remove();
+                    }, POPUP_DURATION_MS);
+                }
+
                 function detectCurrentMarket() {
                     try {
                         var selectors = [
@@ -985,7 +1068,9 @@ def bot_script():
                             '[class*="asset-select"] [class*="name"]',
                             '[class*="pair-name"]',
                             '[class*="current-asset"]',
-                            '[class*="asset-name"]'
+                            '[class*="asset-name"]',
+                            '[class*="pair"]',
+                            '[class*="symbol"]'
                         ];
                         for(var s = 0; s < selectors.length; s++) {
                             var nodes = d.querySelectorAll(selectors[s]);
@@ -993,7 +1078,7 @@ def bot_script():
                                 var el = nodes[i];
                                 if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
                                 var cleaned = (el.innerText || '').replace(/\s+/g, ' ').trim();
-                                if(/^[A-Z0-9]{2,10}\s*[\/\-]?\s*[A-Z0-9]{2,10}(\s*\(?(OTC|REAL)\)?)?$/i.test(cleaned) && cleaned.length <= 18) {
+                                if(/^[A-Z0-9]{2,10}\s*[\/\-]?\s*[A-Z0-9]{2,10}(\s*\(?(OTC|REAL)\)?)?$/i.test(cleaned) && cleaned.length <= 20) {
                                     return cleaned.replace(/\s*\/\s*/, '/').toUpperCase();
                                 }
                             }
@@ -1042,8 +1127,8 @@ def bot_script():
                     if(el.tagName === 'CANVAS' || el.closest('canvas')) return false;
 
                     var rect = el.getBoundingClientRect();
-                    if(rect.top < window.innerHeight * 0.62 || rect.bottom > window.innerHeight + 4) return false;
-                    if(rect.width < 46 || rect.height < 30 || rect.width > window.innerWidth * 0.65) return false;
+                    if(rect.top < window.innerHeight * 0.52 || rect.bottom > window.innerHeight + 8) return false;
+                    if(rect.width < 40 || rect.height < 26 || rect.width > window.innerWidth * 0.75) return false;
 
                     var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
                     if(style && (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity || '1') <= 0.05)) {
@@ -1144,7 +1229,7 @@ def bot_script():
                         var isBtn = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
                         if(!isBtn) return false;
                         var r = el.getBoundingClientRect();
-                        return r.top >= window.innerHeight * 0.72 && r.width >= 70 && r.height >= 34;
+                        return r.top >= window.innerHeight * 0.65 && r.width >= 60 && r.height >= 30;
                     });
 
                     if(bottomActionBtns.length >= 2) {
@@ -1188,6 +1273,9 @@ def bot_script():
                     var marketStr = detectCurrentMarket();
                     var tfInfo = detectActiveTimeframe();
                     var qParam = marketStr.replace(/[^A-Z0-9]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || "EURUSD";
+                    if(marketStr.indexOf('OTC') !== -1 && qParam.indexOf('OTC') === -1) {
+                        qParam = qParam + '_OTC';
+                    }
 
                     var signalReq = fetch(
                         renderServerUrl + '/signal?market=' + encodeURIComponent(qParam) +
@@ -1206,7 +1294,12 @@ def bot_script():
 
                             var sig = String((data && data.signal) || '').toUpperCase();
                             if(sig !== 'CALL' && sig !== 'UP' && sig !== 'BUY' && sig !== 'PUT' && sig !== 'DOWN' && sig !== 'SELL') {
-                                setOrbState('IDLE');
+                                setOrbState('HOLD');
+                                playBeep(480, 440, 0.14);
+                                showHoldPopupBanner(tfInfo.label, (data && data.hold_level) || 'LOW');
+                                window.__siamGlowTimeout = setTimeout(function(){
+                                    if(!isScanning) setOrbState('IDLE');
+                                }, POPUP_DURATION_MS);
                                 return;
                             }
 
@@ -1227,7 +1320,7 @@ def bot_script():
                                 didTrade = executeQuotexSingleTrade(isUp);
                             }
 
-                            showChartBottomDirectionBanner(isUp, tfInfo.label, didTrade);
+                            showChartBottomDirectionBanner(isUp, tfInfo.label, didTrade, marketStr);
 
                             window.__siamGlowTimeout = setTimeout(function(){
                                 if(!isScanning) setOrbState('IDLE');
@@ -1237,7 +1330,11 @@ def bot_script():
                             isScanning = false;
                             scanInFlight = false;
                             removeLaserOverlay();
-                            setOrbState('IDLE');
+                            setOrbState('HOLD');
+                            showHoldPopupBanner(tfInfo.label, 'LOW');
+                            window.__siamGlowTimeout = setTimeout(function(){
+                                if(!isScanning) setOrbState('IDLE');
+                            }, POPUP_DURATION_MS);
                         });
                     }, 2200);
                 }
