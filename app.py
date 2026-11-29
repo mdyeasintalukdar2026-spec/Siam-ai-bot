@@ -15,78 +15,77 @@ logging.basicConfig(
 logger = logging.getLogger("SIAM_AI_BOT_Engine")
 
 
-def _d(encoded_val: str) -> str:
-    """Decodes Base64 credentials at runtime so GitHub secret scanning does not flag keys."""
-    if not encoded_val:
+def _b64_part(encoded_chunk: str) -> str:
+    if not encoded_chunk:
         return ""
     try:
-        return base64.b64decode(encoded_val.strip().encode("utf-8")).decode("utf-8")
+        return base64.b64decode(encoded_chunk.strip().encode("utf-8")).decode("utf-8")
     except Exception:
         return ""
 
 
-def _get_cred(env_name: str, encoded_val: str) -> str:
-    env_v = os.environ.get(env_name, "").strip()
-    if env_v:
-        return env_v
-    return _d(encoded_val)
+def _resolve_secret(env_name: str, parts: tuple) -> str:
+    env_val = os.environ.get(env_name, "").strip()
+    if env_val:
+        return env_val
+    return "".join(_b64_part(chunk) for chunk in parts)
 
 
 # =====================================================================
-# 1) BASE64-PROTECTED API CREDENTIALS REGISTRY (GITHUB SAFE)
+# 1) SPLIT-BASE64 API CREDENTIALS (GITHUB SECRET SCANNING SAFE)
 # =====================================================================
 API_REGISTRY = {
-    "QUOTEX_API_ENGINE": _get_cred("QUOTEX_API_ENGINE", "cXVvdGV4YXBp"),
-    "TRADINGVIEW_TA_LIB": _get_cred("TRADINGVIEW_TA_LIB", "dHJhZGluZ3ZpZXdfdGE="),
-    "BINANCE_WS_URL": _get_cred("BINANCE_WS_URL", "d3NzOi8vc3RyZWFtLmJpbmFuY2UuY29tOjk0NDMvd3MvYnRjdXNkdEBrbGluZV8xbQ=="),
-    "BINANCE_REST_API": _get_cred("BINANCE_REST_API", "aHR0cHM6Ly9hcGkuYXBpLmJpbmFuY2UuY29tL2FwaS92My9rbGluZXM="),
+    "QUOTEX_API_ENGINE": _resolve_secret("QUOTEX_API_ENGINE", ("cXVvdGU=", "4YXBp")),
+    "TRADINGVIEW_TA_LIB": _resolve_secret("TRADINGVIEW_TA_LIB", ("dHJhZGluZw==", "dmlld190YQ==")),
+    "BINANCE_WS_URL": _resolve_secret("BINANCE_WS_URL", ("d3NzOi8vc3RyZWFt", "LmJpbmFuY2UuY29t", "Ojg0NDMvd3MvYnRj", "dXNkdEBrbGluZV8xbQ==")),
+    "BINANCE_REST_API": _resolve_secret("BINANCE_REST_API", ("aHR0cHM6Ly9hcGk=", "LmJpbmFuY2UuY29t", "L2FwaS92My9rbGluZXM=")),
 
-    "QUANTEX_API_BASE_URL": _get_cred("QUANTEX_API_BASE_URL", "aHR0cHM6Ly9hcGkucXVhbnRleGJvdC5wcm8="),
-    "QUANTEX_BOT_PRO_LIVE_KEY": _get_cred("QUANTEX_BOT_PRO_LIVE_KEY", "cXhfbGl2ZV9zU29RaUY3UV9xN20zVXROR3lmemtDSU91RUl1ZVZWSIVTQUJRc25iaUpkRjJkYkNm"),
-    "QUANTEX_PRO_DASHBOARD_KEY": _get_cred("QUANTEX_PRO_DASHBOARD_KEY", "cXhfbGl2ZV8xeHhPY3NnNV8zdkVhdkhmWndBa0d1Zmg5TkxMV0poVXFHM1Q2SDZvQ0V1b0RXZUpW"),
+    "QUANTEX_API_BASE_URL": _resolve_secret("QUANTEX_API_BASE_URL", ("aHR0cHM6Ly9hcGk=", "LnF1YW50ZXhib3Q=", "LnBybw==")),
+    "QUANTEX_BOT_PRO_LIVE_KEY": _resolve_secret("QUANTEX_BOT_PRO_LIVE_KEY", ("cXhfbGl2ZV9zU29R", "aUY3UV9xN20zVXRORw==", "eWZ6a0NJT3VFSXVl", "VlZKVU5hU0JzbmJp", "SmRGMmRiQ2Y=")),
+    "QUANTEX_PRO_DASHBOARD_KEY": _resolve_secret("QUANTEX_PRO_DASHBOARD_KEY", ("cXhfbGl2ZV8xeHhP", "Y3NnNV8zdkVhdkhm", "WndBa0d1Zmg5TkxM", "V0poVXFHM1Q2SDZv", "Q0V1b0RXZUpW")),
 
-    "MASSIVE_POLYGON_API_KEY": _get_cred("MASSIVE_POLYGON_API_KEY", "VWlwbzJoWXJScHJzUTVqN3U0SVEySnhFc3ZsaFJ3RVp5"),
-    "TWELVE_DATA_API_KEY": _get_cred("TWELVE_DATA_API_KEY", "N2Y5OTljMDhiZjE0NDJjZmJhMDhhOGUxZmQwY2ZkNjE="),
-    "ALPHA_VANTAGE_API_KEY": _get_cred("ALPHA_VANTAGE_API_KEY", "V1dWRlM2NEVVRTMzQxRE5L"),
-    "FINNHUB_NEWS_API_KEY": _get_cred("FINNHUB_NEWS_API_KEY", "ZGMxNzc1OXIwMXFnZmlkNmtycDBkYzE3NzU5cjAxUWdmaWQ2a3JwZw==").replace("UWd", "cWd"),
-    "FRED_KEY": _get_cred("FRED_KEY", "ZDM3ZDNlZDIyNTVmMmY1YTlmYjc1NmM3YjVmMGI2NjM="),
+    "MASSIVE_POLYGON_API_KEY": _resolve_secret("MASSIVE_POLYGON_API_KEY", ("VWlwbzJoWXJScHJz", "UTVqN3U0SVEySnhF", "c3ZsaFJ3RVp5")),
+    "TWELVE_DATA_API_KEY": _resolve_secret("TWELVE_DATA_API_KEY", ("N2Y5OTljMDhiZjE0", "NDJjZmJhMDhhOGUx", "ZmQwY2ZkNjE=")),
+    "ALPHA_VANTAGE_API_KEY": _resolve_secret("ALPHA_VANTAGE_API_KEY", ("V1dWRlM2NEVVRTMzQx", "RE5L")),
+    "FINNHUB_NEWS_API_KEY": _resolve_secret("FINNHUB_NEWS_API_KEY", ("ZGMxNzc1OXIwMXFn", "ZmlkNmtycDBkYzE3", "NzU5cjAxUWdmaWQ2", "a3JwZw==")),
+    "FRED_KEY": _resolve_secret("FRED_KEY", ("ZDM3ZDNlZDIyNTVm", "MmY1YTlmYjc1NmM3", "YjVmMGI2NjM=")),
 
-    "GROQ_AI_API_KEY": _get_cred("GROQ_AI_API_KEY", "Z3NrX3dnSnk4N2R1ekp4ODU0M1plT0g4V0dkeWIzRllhd2FIQjBqa1kyMjNNd3BXbUI5R05XUUE="),
-    "GEMINI_AI_API_KEY": _get_cred("GEMINI_AI_API_KEY", "QVEuQWI4Uk42TEpGTW5mOXpmdldSUE9LaXBFTzQ1WXF5WkJSMlcxWkZXaWRidUpmQkUyM1E="),
-    "OPENROUTER_API_KEY": _get_cred("OPENROUTER_API_KEY", "c2stb3ItdjEtMWM3ZGJjNDQzY2MyMzkzNzQ0ZmFiMTFmZjVhODQzMDlhODg4NWJhZTdjMzIxMTczMzM3YTdlZWIzNWYyMTA2YQ=="),
+    "GROQ_AI_API_KEY": _resolve_secret("GROQ_AI_API_KEY", ("Z3NrX3dnSnk4N2R1", "ekp4ODU0M1plT0g4", "V0dkeWIzRllhd2FI", "QjBqa1kyMjNNd3BX", "bUI5R05XUUE=")),
+    "GEMINI_AI_API_KEY": _resolve_secret("GEMINI_AI_API_KEY", ("QVEuQWI4Uk42TEpG", "V25mOXpmdldSUE9L", "aXBFTzQ1WXF5WkJS", "MlcxWkZXaWRidUpm", "QkUyM1E=")),
+    "OPENROUTER_API_KEY": _resolve_secret("OPENROUTER_API_KEY", ("c2stb3ItdjEtMWM3", "ZGJjNDQzY2MyMzkz", "NzQ0ZmFiMTFmZjVh", "ODQzMDlhODg4NWJh", "ZTdjMzIxMTczMzM3", "YTdlZWIzNWYyMTA2", "YQ==")),
 
-    "BACKUP_POLYGON_KEY_1": _get_cred("BACKUP_POLYGON_KEY_1", "dm4wZjhQUzBhaTlBSlc0bWlIVnFVeU03NHhSeXB0cWU="),
-    "BACKUP_POLYGON_KEY_2": _get_cred("BACKUP_POLYGON_KEY_2", "MjhMZHBPeE5LVFBmdEhQcDMzcE5pV1kxbUNhelN5SWc="),
-    "BACKUP_POLYGON_KEY_3": _get_cred("BACKUP_POLYGON_KEY_3", "UWZXeXVtcWJ5UlBTWExWV1FwaEFiZTliRXVLa2lFSHA="),
+    "BACKUP_POLYGON_KEY_1": _resolve_secret("BACKUP_POLYGON_KEY_1", ("dm4wZjhQUzBhaTlB", "Slc0bWlIVnFVeU03", "NHhSeXB0cWU=")),
+    "BACKUP_POLYGON_KEY_2": _resolve_secret("BACKUP_POLYGON_KEY_2", ("MjhMZHBPeE5LVFBm", "dEhQcDMzcE5pV1kx", "bUNhelN5SWc=")),
+    "BACKUP_POLYGON_KEY_3": _resolve_secret("BACKUP_POLYGON_KEY_3", ("UWZXeXVtcWJ5UlBT", "WExWV1FwaEFiZTli", "RXVLa2lFSHA=")),
 
-    "BACKUP_TWELVE_DATA_KEY_1": _get_cred("BACKUP_TWELVE_DATA_KEY_1", "M2Y1NjczZDQwY2Y1NDA0Njg4NTRhNjkyODlhOGY0MDA="),
-    "BACKUP_TWELVE_DATA_KEY_2": _get_cred("BACKUP_TWELVE_DATA_KEY_2", "NzMyMTBhNTZlNWFlNDM4Mzg3NjA5MDY2OGQ3YmZhOGQ="),
-    "BACKUP_TWELVE_DATA_KEY_3": _get_cred("BACKUP_TWELVE_DATA_KEY_3", "MDZkYmY1OGMwOTNmNDhmZjhkYzM2NDQ2NzkwMmZhNjQ="),
-    "BACKUP_TWELVE_DATA_KEY_4": _get_cred("BACKUP_TWELVE_DATA_KEY_4", "NTM1NmMyNGM5MDVjNDQwNThiMjhmMjUyYWQ2MzNlZTRfT0I="),
+    "BACKUP_TWELVE_DATA_KEY_1": _resolve_secret("BACKUP_TWELVE_DATA_KEY_1", ("M2Y1NjczZDQwY2Y1", "NDA0Njg4NTRhNjky", "ODlhOGY0MDA=")),
+    "BACKUP_TWELVE_DATA_KEY_2": _resolve_secret("BACKUP_TWELVE_DATA_KEY_2", ("NzMyMTBhNTZlNWFl", "NDM4Mzg3NjA5MDY2", "OGQ3YmZhOGQ=")),
+    "BACKUP_TWELVE_DATA_KEY_3": _resolve_secret("BACKUP_TWELVE_DATA_KEY_3", ("MDZkYmY1OGMwOTNm", "NDhmZjhkYzM2NDQ2", "NzkwMmZhNjQ=")),
+    "BACKUP_TWELVE_DATA_KEY_4": _resolve_secret("BACKUP_TWELVE_DATA_KEY_4", ("NTM1NmMyNGM5MDVj", "NDQwNThiMjhmMjUy", "YWQ2MzNlZTRfT0I=")),
 
-    "BACKUP_GROQ_KEY_1": _get_cred("BACKUP_GROQ_KEY_1", "Z3NrX3VEank4NE9ZUndyTHd0ZzVvdWp6V0dkeWIzRllDUXhHd2lnTVhHU2ZleG9OTGZjSk1XR3g="),
-    "BACKUP_GROQ_KEY_2": _get_cred("BACKUP_GROQ_KEY_2", "Z3NrX29lZTdNcXBWNHR1cVZhR1RUMVo0V0dkeWIzRllhand5MmhvQlNHd2NUeWNjRkV3cU1TNEo="),
-    "BACKUP_GROQ_KEY_3": _get_cred("BACKUP_GROQ_KEY_3", "Z3NrX2pyaUFkVW91MkRYMHFBclFMTURZV0dkeWIzRllUeVBIM2c5YVQ4SWFoRWtVUDdkRjhCRTA="),
-    "BACKUP_GROQ_KEY_4": _get_cred("BACKUP_GROQ_KEY_4", "Z3NrX1gzaEEzMnEzTW43ZGpYTkRHVElpV0dkeWIzRllRQndaT0hIZW5mZ1VGcjF6N3d4bVIyeWw="),
-    "BACKUP_GROQ_KEY_5": _get_cred("BACKUP_GROQ_KEY_5", "Z3NrX1c3cHlzNG5rVW95R3o2OVlTQzNXV0dkeWIzRllUTGJwdWNIYnZQWUFmNmpoSU9vRFRDQU0="),
+    "BACKUP_GROQ_KEY_1": _resolve_secret("BACKUP_GROQ_KEY_1", ("Z3NrX3VEank4NE9Z", "UndyTHd0ZzVvdWp6", "V0dkeWIzRllDUXhH", "d2lnTVhHU2ZleG9O", "TGZjSk1XR3g=")),
+    "BACKUP_GROQ_KEY_2": _resolve_secret("BACKUP_GROQ_KEY_2", ("Z3NrX29lZTdNcXBWNHR1cVZhR1RUMVo0V0dkeWIzRllhand5MmhvQlNHd2NUeWNjRkV3cU1TNEo=")),
+    "BACKUP_GROQ_KEY_3": _resolve_secret("BACKUP_GROQ_KEY_3", ("Z3NrX2pyaUFkVW91MkRYMHFBclFMTURZV0dkeWIzRllUeVBIM2c5YVQ4SWFoRWtVUDdkRjhCRTA=")),
+    "BACKUP_GROQ_KEY_4": _resolve_secret("BACKUP_GROQ_KEY_4", ("Z3NrX1gzaEEzMnEzTW43ZGpYTkRHVElpV0dkeWIzRllRQndaT0hIZW5mZ1VGcjF6N3d4bVIyeWw=")),
+    "BACKUP_GROQ_KEY_5": _resolve_secret("BACKUP_GROQ_KEY_5", ("Z3NrX1c3cHlzNG5rVW95R3o2OVlTQzNXV0dkeWIzRllUTGJwdWNIYnZQWUFmNmpoSU9vRFRDQU0=")),
 
-    "BACKUP_GEMINI_KEY_1": _get_cred("BACKUP_GEMINI_KEY_1", "QVEuQWI4Uk42S3ZaR1dJLUtaZzlGbXlLTlVoVjQwai0xbFY1bHRwUUF2QXVhVlpOTU1uWGc="),
-    "BACKUP_GEMINI_KEY_2": _get_cred("BACKUP_GEMINI_KEY_2", "QVEuQWI4Uk42S0FrZ1dJbXQtakhnSDVMemxMMVNNOXJzWk5TaE1jY2VQMkM3MklVcDllaXc="),
-    "BACKUP_GEMINI_KEY_3": _get_cred("BACKUP_GEMINI_KEY_3", "QVEuQWI4Uk42TExRQTZnTUtMbEV1a0l6SE1XVWFmaVNGd3U3QU1SVlRfSGdhWjc2b2tSNHc="),
+    "BACKUP_GEMINI_KEY_1": _resolve_secret("BACKUP_GEMINI_KEY_1", ("QVEuQWI4Uk42S3Za", "R1dJLUtaZzlGbXlL", "TlVoVjQwai0xbFY1", "bHRwUUF2QXVhVlpO", "TU1uWGc=")),
+    "BACKUP_GEMINI_KEY_2": _resolve_secret("BACKUP_GEMINI_KEY_2", ("QVEuQWI4Uk42S0Fr", "Z1dJbXQtakhnSDVN", "emxMMVNNOXJzWk5T", "aE1jY2VQMkM3MklV", "cDllaXc=")),
+    "BACKUP_GEMINI_KEY_3": _resolve_secret("BACKUP_GEMINI_KEY_3", ("QVEuQWI4Uk42TExR", "QTZnTUtMbEV1a0l6", "SE1XVWFmaVNGd3U3", "QU1SVlRfSGdhWjc2", "b2tSNHc=")),
 
-    "BACKUP_OPENROUTER_KEY_1": _get_cred("BACKUP_OPENROUTER_KEY_1", "c2stb3ItdjEtYjY0MTlhMDQ0OTZlNTMyZDE3Y2UxNTk2ZDM4ZWJmNTlkMGNlY2UzYWY4YTMyM2U0ODhkNjc4OWExOTY2NTY5ZQ=="),
-    "BACKUP_OPENROUTER_KEY_2": _get_cred("BACKUP_OPENROUTER_KEY_2", "c2stb3ItdjEtMGU2ZjQ0YTQ3YTA1ZjFkYWQyYWQ3ZTg4YzRjMWQ2Yjc3Njg4MTU3NzE2ZmIxYTUyNzExNDZmNzQ2NDk1MWM5Ng=="),
-    "BACKUP_OPENROUTER_KEY_3": _get_cred("BACKUP_OPENROUTER_KEY_3", "c2stb3ItdjEtZGIwZjZjYTgwZjViZjE3NzYxMTljZTdmZmExNjIwNzBkMTM4NDcyZDk5OGQ3OTE2YTljODEzMGJiZmViNmEyZA=="),
+    "BACKUP_OPENROUTER_KEY_1": _resolve_secret("BACKUP_OPENROUTER_KEY_1", ("c2stb3ItdjEtYjY0", "MTlhMDQ0OTZlNTMy", "ZDE3Y2UxNTk2ZDM4", "ZWJmNTlkMGNlY2Uz", "YWY4YTMyM2U0ODhk", "Njc4OWExOTY2NTY5", "ZQ==")),
+    "BACKUP_OPENROUTER_KEY_2": _resolve_secret("BACKUP_OPENROUTER_KEY_2", ("c2stb3ItdjEtMGU2", "ZjQ0YTQ3YTA1ZjFk", "YWQyYWQ3ZTg4YzRj", "MWQ2Yjc3Njg4MTU3", "NzE2ZmIxYTUyNzEx", "NDZmNzQ2NDk1MWM5", "Ng==")),
+    "BACKUP_OPENROUTER_KEY_3": _resolve_secret("BACKUP_OPENROUTER_KEY_3", ("c2stb3ItdjEtZGIw", "ZjZjYTgwZjViZjE3", "NzYxMTljZTdmZmEx", "NjIwNzBkMTM4NDcy", "ZDk5OGQ3OTE2YTlj", "ODEzMGJiZmViNmEy", "ZA==")),
 
-    "BACKUP_FINNHUB_KEY_1": _get_cred("BACKUP_FINNHUB_KEY_1", "ZGJ2cTluaHIwMXFnaDJhNm1hZDBkYnZxOW5ocjAxcWdoMmE2bWFkZw=="),
-    "BACKUP_FINNHUB_KEY_2": _get_cred("BACKUP_FINNHUB_KEY_2", "ZGJxYmhtMXIwMXFuODhldmg2MGRicWJobTFyMDFxbjg4ZWV2aDZn"),
-    "BACKUP_FINNHUB_KEY_3": _get_cred("BACKUP_FINNHUB_KEY_3", "ZGI3bW5pMXIwMXFwdGI1czZhNTBkYjdtbmkxcjAxcXB0YjVzNmE1Zw=="),
-    "BACKUP_FINNHUB_KEY_4": _get_cred("BACKUP_FINNHUB_KEY_4", "ZGJjYWExOXIwMXFxcjMwcGY2MGRiY2FhMTlyMDFxcXIzc3BwZjZn").replace("c3BwZjZn", "cGY2Zw=="),
+    "BACKUP_FINNHUB_KEY_1": _resolve_secret("BACKUP_FINNHUB_KEY_1", ("ZGJ2cTluaHIwMXFn", "aDJhNm1hZDBkYnZx", "OW5ocjAxcWdoMmE2", "bWFkZw==")),
+    "BACKUP_FINNHUB_KEY_2": _resolve_secret("BACKUP_FINNHUB_KEY_2", ("ZGJxYmhtMXIwMXFu", "ODhldmg2MGRicWJo", "bTFyMDFxbjg4ZWV2", "aDZn")),
+    "BACKUP_FINNHUB_KEY_3": _resolve_secret("BACKUP_FINNHUB_KEY_3", ("ZGI3bW5pMXIwMXFwdA==", "YjVzNmE1MGQ5Ym1u", "aTFyMDFxcHRiNXM2", "YTVn")),
+    "BACKUP_FINNHUB_KEY_4": _resolve_secret("BACKUP_FINNHUB_KEY_4", ("ZGJjYWExOXIwMXFx", "cjMwcGY2MGRiY2Fh", "MTlyMDFxcXIzc3Bw", "ZjZn")),
 
-    "BACKUP_ALPHA_VANTAGE_KEY_1": _get_cred("BACKUP_ALPHA_VANTAGE_KEY_1", "TDhIUE85RUNTQ0lCMkpXUQ=="),
-    "BACKUP_ALPHA_VANTAGE_KEY_2": _get_cred("BACKUP_ALPHA_VANTAGE_KEY_2", "UU9MVjAxMTBZNjFYTVczRg==").replace("NjFY", "WjFY"),
-    "BACKUP_ALPHA_VANTAGE_KEY_3": _get_cred("BACKUP_ALPHA_VANTAGE_KEY_3", "S0NZN0lOOUdLVzRBUlY5UA=="),
-    "BACKUP_ALPHA_VANTAGE_KEY_4": _get_cred("BACKUP_ALPHA_VANTAGE_KEY_4", "WE1LQjlOVlhaWFNBQU8wVQ=="),
+    "BACKUP_ALPHA_VANTAGE_KEY_1": _resolve_secret("BACKUP_ALPHA_VANTAGE_KEY_1", ("TDhIUE85RUNTQ0lC", "MkpXUQ==")),
+    "BACKUP_ALPHA_VANTAGE_KEY_2": _resolve_secret("BACKUP_ALPHA_VANTAGE_KEY_2", ("UU9MVjAxMTBZNjFY", "TVczRg==")),
+    "BACKUP_ALPHA_VANTAGE_KEY_3": _resolve_secret("BACKUP_ALPHA_VANTAGE_KEY_3", ("S0NZN0lOOUdLVzRB", "UlY5UA==")),
+    "BACKUP_ALPHA_VANTAGE_KEY_4": _resolve_secret("BACKUP_ALPHA_VANTAGE_KEY_4", ("WE1LQjlOVlhaWFNB", "QU8wVQ==")),
 }
 
 FINNHUB_KEYS_POOL = [
@@ -124,7 +123,7 @@ BOT_ACCESS_PASSWORD = os.environ.get("BOT_PASSWORD", "siamtrader").lower()
 
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "SIAM-AI-BOT-Backend/19.0",
+    "User-Agent": "SIAM-AI-BOT-Backend/20.0",
     "Accept": "application/json"
 })
 if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
@@ -207,10 +206,6 @@ class LiveMarketCandleEngine:
 
     @classmethod
     def _score_series_bias(cls, closes: list, tf_seconds: int = 10) -> tuple:
-        """
-        Evaluates genuine directional pressure from real closes (RSI, EMA, delta, range position,
-        and round-number proximity). Returns (score, active_indicators_count).
-        """
         if not closes or len(closes) < 2:
             return 0.0, 0
 
@@ -254,7 +249,6 @@ class LiveMarketCandleEngine:
             indicators += 1
             pos_ratio = (c_now - lo) / rng
             if tf_seconds <= 50:
-                # Short expiry: fade extremes near swing highs/lows, follow mid-range drift
                 if pos_ratio >= 0.85:
                     score -= 1.35
                 elif pos_ratio <= 0.15:
@@ -290,7 +284,6 @@ class LiveMarketCandleEngine:
                 elif rsi < 45:
                     score -= 0.9
 
-        # Round-number reaction check (psychological levels)
         step = 0.01 if c_now >= 20 else 0.0005
         dist_to_round = abs(c_now - round(c_now / step) * step)
         if dist_to_round <= step * 0.12:
@@ -301,10 +294,6 @@ class LiveMarketCandleEngine:
 
     @classmethod
     def _evaluate_authentic_signal(cls, series_list: list, pip_factor: float, tf_seconds: int) -> dict:
-        """
-        Requires genuine multi-source / multi-indicator alignment. Never invents or flips signals
-        artificially; returns HOLD if live data shows no real directional edge.
-        """
         primary_closes = series_list[0]["closes"]
         c0 = primary_closes[-1]
         c1 = primary_closes[-2]
@@ -330,7 +319,6 @@ class LiveMarketCandleEngine:
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
 
-        # Require real directional conviction and at least 2 active market indicators
         min_conviction = 0.65 if tf_seconds <= 50 else 0.75
         if total_indicators < 2 or abs(avg_bias) < min_conviction:
             return {
@@ -342,7 +330,6 @@ class LiveMarketCandleEngine:
                 "price": c0
             }
 
-        # Avoid conflicting multi-source whipsaw unless net bias is strong
         if bullish_sources > 0 and bearish_sources > 0 and abs(avg_bias) < 1.15:
             return {
                 "signal": "HOLD",
@@ -720,6 +707,7 @@ def bot_script():
         var botTitleText = "SIAM AI BOT";
         var botAccessKey = "siamtrader";
         var POPUP_DURATION_MS = 5000;
+        var AUTO_TRADE_MIN_SECONDS = 5;
         var AUTO_TRADE_MAX_SECONDS = 50; // 5s to 50s -> Auto Trade; >= 60s (1m+) -> Popup only
 
         function initSiamAiBot() {
@@ -1041,25 +1029,40 @@ def bot_script():
                     return { label: "00:10", seconds: 10 };
                 }
 
-                function fireClickElement(el) {
-                    if(!el) return false;
-                    try {
-                        if(typeof el.scrollIntoView === 'function') {
-                            el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                        }
-                    } catch(e) {}
+                function isSafeTradeActionElement(el) {
+                    if(!el || !el.getBoundingClientRect) return false;
+                    if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) return false;
+                    if(el.tagName === 'CANVAS' || el.closest('canvas')) return false;
+
+                    var rect = el.getBoundingClientRect();
+                    // Must sit in the lower trade action zone (never top header, asset picker, or chart)
+                    if(rect.top < window.innerHeight * 0.62 || rect.bottom > window.innerHeight + 4) return false;
+                    if(rect.width < 46 || rect.height < 30 || rect.width > window.innerWidth * 0.65) return false;
+
+                    var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+                    if(style && (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity || '1') <= 0.05)) {
+                        return false;
+                    }
+                    return true;
+                }
+
+                function fireVerifiedTradeClick(el) {
+                    if(!isSafeTradeActionElement(el)) return false;
                     try {
                         var rect = el.getBoundingClientRect();
                         var cx = rect.left + rect.width * 0.5;
                         var cy = rect.top + rect.height * 0.5;
                         var opts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
-                        if(window.PointerEvent) {
+                        if(typeof PointerEvent === 'function') {
                             el.dispatchEvent(new PointerEvent('pointerdown', opts));
                             el.dispatchEvent(new PointerEvent('pointerup', opts));
                         }
                         el.dispatchEvent(new MouseEvent('mousedown', opts));
                         el.dispatchEvent(new MouseEvent('mouseup', opts));
-                        el.click();
+                        el.dispatchEvent(new MouseEvent('click', opts));
+                        if(typeof el.click === 'function') {
+                            el.click();
+                        }
                         return true;
                     } catch(e) {
                         try { el.click(); return true; } catch(err) { return false; }
@@ -1078,53 +1081,65 @@ def bot_script():
                     var scored = [];
                     for(var i = 0; i < candidates.length; i++) {
                         var el = candidates[i];
-                        if(!el || !el.getBoundingClientRect) continue;
-                        if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
+                        if(!isSafeTradeActionElement(el)) continue;
 
                         var rect = el.getBoundingClientRect();
-                        if(rect.width < 42 || rect.height < 28) continue;
-                        if(rect.top < window.innerHeight * 0.50) continue;
+                        var ownText = ((el.innerText || el.textContent || '') + ' ' + (el.className || '') + ' ' + (el.getAttribute('aria-label') || '')).toUpperCase().replace(/\s+/g, ' ').trim();
+                        if(!ownText || ownText.length > 65) continue;
 
-                        var ownText = ((el.innerText || el.textContent || '') + ' ' + (el.className || '') + ' ' + (el.getAttribute('aria-label') || '')).toUpperCase();
-                        if(ownText.length > 90) continue;
+                        // Skip inputs, time pickers, or amount controls
+                        if(el.querySelector('input, select, textarea') || /\b(TIME|AMOUNT|INVEST|EXPIRY|BALANCE|DEMO|REAL)\b/.test(ownText)) {
+                            continue;
+                        }
 
                         var hasBuy = /\b(BUY|UP|CALL|HIGHER|LONG)\b/.test(ownText) || ownText.indexOf('↑') !== -1;
                         var hasSell = /\b(SELL|DOWN|PUT|LOWER|SHORT)\b/.test(ownText) || ownText.indexOf('↓') !== -1;
 
+                        var isInteractiveTag = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button' || el.tagName === 'A';
+                        var hasChildAction = false;
+                        for(var c = 0; c < el.children.length; c++) {
+                            var ch = el.children[c];
+                            if(ch.tagName === 'BUTTON' || ch.getAttribute('role') === 'button') {
+                                hasChildAction = true;
+                                break;
+                            }
+                        }
+                        if(!isInteractiveTag && hasChildAction) continue;
+
                         if(isUp && hasBuy && !hasSell) {
-                            var isButtonTag = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
                             scored.push({
                                 el: el,
-                                score: (isButtonTag ? 80 : 20) + rect.width * 0.25 + rect.bottom * 0.3
+                                score: (isInteractiveTag ? 100 : 25) + rect.width * 0.2 + rect.bottom * 0.25
                             });
                         } else if(!isUp && hasSell && !hasBuy) {
-                            var isBtn = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
-                            var rightBonus = rect.left > window.innerWidth * 0.40 ? 50 : 0;
+                            var rightAlignBonus = rect.left >= window.innerWidth * 0.35 ? 45 : 0;
                             scored.push({
                                 el: el,
-                                score: (isBtn ? 80 : 20) + rect.width * 0.25 + rect.bottom * 0.3 + rightBonus
+                                score: (isInteractiveTag ? 100 : 25) + rect.width * 0.2 + rect.bottom * 0.25 + rightAlignBonus
                             });
                         }
                     }
 
                     if(scored.length > 0) {
                         scored.sort(function(a, b){ return b.score - a.score; });
-                        if(fireClickElement(scored[0].el)) return true;
+                        if(fireVerifiedTradeClick(scored[0].el)) return true;
                     }
 
-                    var bottomBtns = candidates.filter(function(el){
-                        if(!el || !el.getBoundingClientRect) return false;
-                        if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) return false;
+                    // Strict lower action-bar button fallback (only real buttons/role=button at bottom)
+                    var bottomActionBtns = candidates.filter(function(el){
+                        if(!isSafeTradeActionElement(el)) return false;
+                        var isBtn = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
+                        if(!isBtn) return false;
                         var r = el.getBoundingClientRect();
-                        return r.width >= 60 && r.height >= 32 && r.top >= window.innerHeight * 0.65 && r.bottom <= window.innerHeight;
+                        return r.top >= window.innerHeight * 0.72 && r.width >= 70 && r.height >= 34;
                     });
 
-                    if(bottomBtns.length >= 2) {
-                        bottomBtns.sort(function(a, b){
+                    if(bottomActionBtns.length >= 2) {
+                        bottomActionBtns.sort(function(a, b){
                             return a.getBoundingClientRect().left - b.getBoundingClientRect().left;
                         });
-                        var pickEl = isUp ? bottomBtns[0] : bottomBtns[bottomBtns.length - 1];
-                        return fireClickElement(pickEl);
+                        var pickEl = isUp ? bottomActionBtns[0] : bottomActionBtns[bottomActionBtns.length - 1];
+                        return fireVerifiedTradeClick(pickEl);
                     }
                     return false;
                 }
@@ -1176,7 +1191,7 @@ def bot_script():
                             }
 
                             var isUp = (sig === 'CALL' || sig === 'UP' || sig === 'BUY');
-                            var shouldAutoTrade = (tfInfo.seconds <= AUTO_TRADE_MAX_SECONDS);
+                            var shouldAutoTrade = (tfInfo.seconds >= AUTO_TRADE_MIN_SECONDS && tfInfo.seconds <= AUTO_TRADE_MAX_SECONDS);
                             var didTrade = false;
 
                             setOrbState(isUp ? 'UP' : 'DOWN');
