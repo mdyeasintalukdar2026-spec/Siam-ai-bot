@@ -123,7 +123,7 @@ BOT_ACCESS_PASSWORD = os.environ.get("BOT_PASSWORD", "siamtrader").lower()
 
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "SIAM-AI-BOT-Backend/20.0",
+    "User-Agent": "SIAM-AI-BOT-Backend/21.0",
     "Accept": "application/json"
 })
 if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
@@ -206,7 +206,7 @@ class LiveMarketCandleEngine:
 
     @classmethod
     def _score_series_bias(cls, closes: list, tf_seconds: int = 10) -> tuple:
-        if not closes or len(closes) < 2:
+        if not closes or len(closes) < 3:
             return 0.0, 0
 
         c_now = closes[-1]
@@ -226,24 +226,23 @@ class LiveMarketCandleEngine:
 
         if abs(delta) > 0:
             indicators += 1
-            score += 1.6 if delta > 0 else -1.6
+            score += 1.65 if delta > 0 else -1.65
 
-        if len(closes) >= 3:
-            prev_delta = closes[-2] - closes[-3]
-            if abs(prev_delta) > 0:
-                indicators += 1
-                if delta > 0 and prev_delta > 0:
-                    score += 0.75
-                elif delta < 0 and prev_delta < 0:
-                    score -= 0.75
-                elif delta > 0 and prev_delta < 0:
-                    score += 0.45
-                elif delta < 0 and prev_delta > 0:
-                    score -= 0.45
+        prev_delta = closes[-2] - closes[-3]
+        if abs(prev_delta) > 0:
+            indicators += 1
+            if delta > 0 and prev_delta > 0:
+                score += 0.85
+            elif delta < 0 and prev_delta < 0:
+                score -= 0.85
+            elif delta > 0 and prev_delta < 0:
+                score += 0.5
+            elif delta < 0 and prev_delta > 0:
+                score -= 0.5
 
         if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
             indicators += 1
-            score += 1.25 if ema_fast > ema_slow else -1.25
+            score += 1.3 if ema_fast > ema_slow else -1.3
 
         if rng > 0:
             indicators += 1
@@ -253,42 +252,42 @@ class LiveMarketCandleEngine:
                     score -= 1.35
                 elif pos_ratio <= 0.15:
                     score += 1.35
-                elif pos_ratio > 0.58:
-                    score += 0.55
-                elif pos_ratio < 0.42:
-                    score -= 0.55
+                elif pos_ratio > 0.60:
+                    score += 0.6
+                elif pos_ratio < 0.40:
+                    score -= 0.6
             else:
-                if pos_ratio > 0.62:
-                    score += 0.85
-                elif pos_ratio < 0.38:
-                    score -= 0.85
+                if pos_ratio > 0.65:
+                    score += 0.9
+                elif pos_ratio < 0.35:
+                    score -= 0.9
 
         if rsi is not None:
             indicators += 1
             if tf_seconds <= 50:
                 if rsi >= 72:
-                    score -= 1.8
+                    score -= 1.85
                 elif rsi <= 28:
-                    score += 1.8
-                elif rsi > 54:
-                    score += 0.65
-                elif rsi < 46:
-                    score -= 0.65
+                    score += 1.85
+                elif rsi > 56:
+                    score += 0.7
+                elif rsi < 44:
+                    score -= 0.7
             else:
                 if rsi >= 76:
-                    score -= 1.4
+                    score -= 1.45
                 elif rsi <= 24:
-                    score += 1.4
-                elif rsi > 55:
-                    score += 0.9
-                elif rsi < 45:
-                    score -= 0.9
+                    score += 1.45
+                elif rsi > 57:
+                    score += 0.95
+                elif rsi < 43:
+                    score -= 0.95
 
         step = 0.01 if c_now >= 20 else 0.0005
         dist_to_round = abs(c_now - round(c_now / step) * step)
         if dist_to_round <= step * 0.12:
             indicators += 1
-            score += (-0.7 if delta > 0 else 0.7)
+            score += (-0.75 if delta > 0 else 0.75)
 
         return score, indicators
 
@@ -312,15 +311,16 @@ class LiveMarketCandleEngine:
             weighted_score += s_bias * w
             total_weight += w
             total_indicators += ind_cnt
-            if s_bias > 0.25:
+            if s_bias > 0.35:
                 bullish_sources += 1
-            elif s_bias < -0.25:
+            elif s_bias < -0.35:
                 bearish_sources += 1
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
 
-        min_conviction = 0.65 if tf_seconds <= 50 else 0.75
-        if total_indicators < 2 or abs(avg_bias) < min_conviction:
+        # Strict threshold so weak, noisy, or sideways markets stay HOLD
+        min_conviction = 1.05 if tf_seconds <= 50 else 1.15
+        if total_indicators < 3 or abs(avg_bias) < min_conviction:
             return {
                 "signal": "HOLD",
                 "direction": "NEUTRAL",
@@ -330,11 +330,11 @@ class LiveMarketCandleEngine:
                 "price": c0
             }
 
-        if bullish_sources > 0 and bearish_sources > 0 and abs(avg_bias) < 1.15:
+        if bullish_sources > 0 and bearish_sources > 0 and abs(avg_bias) < 1.55:
             return {
                 "signal": "HOLD",
                 "direction": "NEUTRAL",
-                "status": "MIXED_MARKET",
+                "status": "CONFLICTING_FEEDS",
                 "pts": 0,
                 "confidence": 0,
                 "price": c0
@@ -346,7 +346,7 @@ class LiveMarketCandleEngine:
         consensus_boost = min(8.0, abs(avg_bias) * 3.0)
         raw_pts = 9.0 + min(31.0, (live_pips * 2.2) + (rsi_factor % 11.0) + consensus_boost)
         pts_val = max(9, min(40, int(round(raw_pts))))
-        conf_pct = min(99, max(90, int(round(89 + min(10.0, abs(avg_bias) * 3.5)))))
+        conf_pct = min(99, max(91, int(round(90 + min(9.0, abs(avg_bias) * 3.2)))))
 
         return {
             "signal": signal,
@@ -497,10 +497,10 @@ class LiveMarketCandleEngine:
                 resp = http_session.get(url_ts, timeout=2.8)
                 if resp.status_code == 200:
                     values = resp.json().get("values", []) or []
-                    if len(values) >= 2:
+                    if len(values) >= 3:
                         chronological = list(reversed(values))
                         closes = [float(v["close"]) for v in chronological if "close" in v]
-                        if len(closes) >= 2:
+                        if len(closes) >= 3:
                             return closes
             except Exception as e:
                 logger.warning(f"TwelveData series notice ({formatted_sym}): {e}")
@@ -518,7 +518,7 @@ class LiveMarketCandleEngine:
                 resp = http_session.get(url_b, timeout=2.2)
                 if resp.status_code == 200:
                     klines = resp.json()
-                    if isinstance(klines, list) and len(klines) >= 2:
+                    if isinstance(klines, list) and len(klines) >= 3:
                         return [float(k[4]) for k in klines if len(k) > 4]
         except Exception:
             pass
@@ -540,7 +540,10 @@ class LiveMarketCandleEngine:
                     if results:
                         r0 = results[0]
                         if "o" in r0 and "c" in r0:
-                            return [float(r0["o"]), float(r0["c"])]
+                            o_px = float(r0["o"])
+                            c_px = float(r0["c"])
+                            mid_px = (o_px + c_px) * 0.5
+                            return [o_px, mid_px, c_px]
             except Exception:
                 pass
         return []
@@ -603,24 +606,24 @@ class LiveMarketCandleEngine:
         sources_used = []
 
         td_closes = cls._fetch_twelvedata_closes(formatted_sym, interval=td_interval)
-        if len(td_closes) >= 2:
+        if len(td_closes) >= 3:
             gathered_series.append({"closes": td_closes, "weight": 1.5})
             sources_used.append("TwelveData")
 
         bn_closes = cls._fetch_binance_closes(clean_sym, interval=bn_interval)
-        if len(bn_closes) >= 2:
+        if len(bn_closes) >= 3:
             gathered_series.append({"closes": bn_closes, "weight": 1.2})
             sources_used.append("Binance")
 
         pg_closes = cls._fetch_polygon_closes(clean_sym)
-        if len(pg_closes) >= 2:
+        if len(pg_closes) >= 3:
             gathered_series.append({"closes": pg_closes, "weight": 1.1})
             sources_used.append("Polygon")
 
         spot_px, spot_src = cls._fetch_live_spot_price(clean_sym, formatted_sym)
         if spot_px is not None:
             hist = cls._record_and_get_history(clean_sym, spot_px)
-            if len(hist) >= 2:
+            if len(hist) >= 3:
                 gathered_series.append({"closes": hist, "weight": 1.3})
                 if spot_src:
                     sources_used.append(spot_src)
@@ -708,7 +711,8 @@ def bot_script():
         var botAccessKey = "siamtrader";
         var POPUP_DURATION_MS = 5000;
         var AUTO_TRADE_MIN_SECONDS = 5;
-        var AUTO_TRADE_MAX_SECONDS = 50; // 5s to 50s -> Auto Trade; >= 60s (1m+) -> Popup only
+        var AUTO_TRADE_MAX_SECONDS = 50; // 5s to 50s -> Single Auto Trade; >= 60s (1m+) -> Popup only
+        var SINGLE_TRADE_COOLDOWN_MS = 4500;
 
         function initSiamAiBot() {
             try {
@@ -740,28 +744,24 @@ def bot_script():
                 styleEl.id = 'siam-bot-style';
                 styleEl.innerHTML = '' +
                     '@keyframes siamTopToBottomLaser {' +
-                    '  0%   { top: -24px; opacity: 0.1; }' +
-                    '  10%  { opacity: 1; }' +
-                    '  84%  { opacity: 1; }' +
+                    '  0%   { top: -22px; opacity: 0.15; }' +
+                    '  12%  { opacity: 1; }' +
+                    '  86%  { opacity: 1; }' +
                     '  100% { top: 100%; opacity: 0; }' +
                     '}' +
                     '@keyframes siamOrbClickLamp {' +
-                    '  0%   { box-shadow: 0 0 48px #00ff66, 0 0 105px rgba(0,255,102,1), 0 0 155px rgba(56,189,248,0.95), inset 0 0 32px rgba(255,255,255,0.88); border-color: #ffffff; }' +
-                    '  50%  { box-shadow: 0 0 66px #00ffcc, 0 0 130px rgba(0,255,204,1), 0 0 175px rgba(250,204,21,0.9), inset 0 0 38px rgba(255,255,255,1); border-color: #fef08a; }' +
-                    '  100% { box-shadow: 0 0 48px #00ff66, 0 0 105px rgba(0,255,102,1), 0 0 155px rgba(56,189,248,0.95), inset 0 0 32px rgba(255,255,255,0.88); border-color: #ffffff; }' +
-                    '}' +
-                    '@keyframes siamBoldLabelSparkle {' +
-                    '  0%   { filter: drop-shadow(0 0 8px rgba(0,255,136,1)) drop-shadow(0 0 18px rgba(56,189,248,0.95)); }' +
-                    '  50%  { filter: drop-shadow(0 0 10px rgba(250,204,21,1)) drop-shadow(0 0 20px rgba(244,114,182,0.95)); }' +
-                    '  100% { filter: drop-shadow(0 0 8px rgba(0,255,136,1)) drop-shadow(0 0 18px rgba(56,189,248,0.95)); }' +
+                    '  0%   { box-shadow: 0 0 56px #00ff66, 0 0 120px rgba(0,255,102,1), 0 0 175px rgba(56,189,248,1), inset 0 0 36px rgba(255,255,255,0.92); border-color: #ffffff; }' +
+                    '  50%  { box-shadow: 0 0 74px #00ffcc, 0 0 145px rgba(250,204,21,1), 0 0 190px rgba(244,114,182,0.95), inset 0 0 42px rgba(255,255,255,1); border-color: #fef08a; }' +
+                    '  100% { box-shadow: 0 0 56px #00ff66, 0 0 120px rgba(0,255,102,1), 0 0 175px rgba(56,189,248,1), inset 0 0 36px rgba(255,255,255,0.92); border-color: #ffffff; }' +
                     '}' +
                     '@keyframes siamChartBottomPop {' +
-                    '  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }' +
+                    '  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.9); }' +
                     '  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }' +
                     '}';
                 (d.head || hostRoot).appendChild(styleEl);
 
                 var isScanning = false;
+                var scanInFlight = false;
                 var lastAutoTradeTs = 0;
 
                 var audioCtx = null;
@@ -787,95 +787,115 @@ def bot_script():
                     } catch(e) {}
                 }
 
-                // Floating Glass Orb Button
+                // Floating Glass Orb Button with High-Contrast Clear Label
                 var orb = d.createElement('div');
                 orb.id = 'siam-ai-bot-orb';
                 orb.dataset.key = botAccessKey;
                 orb.style.cssText = 'position:fixed;top:30%;left:24%;width:92px;height:92px;border-radius:50%;' +
-                    'background:rgba(255, 255, 255, 0.14);' +
+                    'background:rgba(255, 255, 255, 0.16);' +
                     'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
-                    'border:2.5px solid rgba(255, 255, 255, 0.65);' +
-                    'box-shadow:0 8px 32px rgba(0, 0, 0, 0.48), inset 0 0 16px rgba(255, 255, 255, 0.35);' +
+                    'border:2.5px solid rgba(255, 255, 255, 0.8);' +
+                    'box-shadow:0 8px 34px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(255, 255, 255, 0.42);' +
                     'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
                     'z-index:2147483647;cursor:grab;user-select:none;touch-action:none;' +
                     'transition:border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;';
 
                 orb.innerHTML = '' +
                     '<div id="siam-orb-ring" style="width:74px;height:74px;border-radius:50%;padding:2.5px;' +
-                    'background:rgba(255,255,255,0.22);border:1.5px solid rgba(255,255,255,0.75);' +
+                    'background:rgba(255,255,255,0.24);border:1.5px solid rgba(255,255,255,0.85);' +
                     'display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;">' +
                     '  <img src="' + botAvatarUrl + '" alt="SIAM AI BOT" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />' +
                     '</div>' +
-                    '<div id="siam-orb-label" style="position:absolute;bottom:-21px;left:50%;transform:translateX(-50%);' +
-                    'white-space:nowrap;font-family:\\"Segoe UI\\",Arial,sans-serif;font-size:10.5px;font-weight:900;' +
-                    'padding:1.5px 8px;border-radius:999px;background:rgba(6,10,18,0.92);border:1px solid rgba(255,255,255,0.35);' +
-                    'background-image:linear-gradient(90deg,#00ff88 0%,#38bdf8 48%,#f472b6 100%);' +
-                    '-webkit-background-clip:text;background-clip:text;color:transparent;' +
-                    'letter-spacing:0.8px;animation:siamBoldLabelSparkle 2.2s infinite ease-in-out;' +
-                    'pointer-events:none;">' + botTitleText + '</div>';
+                    '<div id="siam-orb-label" style="position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);' +
+                    'white-space:nowrap;font-family:\\"Segoe UI\\",Arial,sans-serif;font-size:11px;font-weight:900;' +
+                    'padding:2px 9px;border-radius:999px;background:#050811;border:1.5px solid #38bdf8;' +
+                    'color:#ffffff;text-shadow:0 0 8px #00ff88, 0 0 14px #38bdf8;' +
+                    'box-shadow:0 4px 16px rgba(0,0,0,0.85), 0 0 14px rgba(0,255,136,0.55);' +
+                    'letter-spacing:0.9px;pointer-events:none;">' + botTitleText + '</div>';
 
                 hostRoot.appendChild(orb);
 
                 function setOrbState(stateName) {
                     var ring = d.getElementById('siam-orb-ring');
+                    var label = d.getElementById('siam-orb-label');
                     orb.style.animation = 'none';
                     if(stateName === 'SCANNING') {
-                        orb.style.background = 'rgba(0, 255, 102, 0.36)';
+                        orb.style.background = 'rgba(0, 255, 102, 0.42)';
                         orb.style.borderColor = '#ffffff';
-                        orb.style.animation = 'siamOrbClickLamp 0.85s infinite ease-in-out';
+                        orb.style.animation = 'siamOrbClickLamp 0.75s infinite ease-in-out';
                         if(ring) {
                             ring.style.borderColor = '#ffffff';
-                            ring.style.boxShadow = '0 0 30px #00ff66, 0 0 54px rgba(56,189,248,0.95), inset 0 0 18px rgba(255,255,255,0.8)';
+                            ring.style.boxShadow = '0 0 34px #00ff66, 0 0 64px rgba(56,189,248,1), inset 0 0 20px rgba(255,255,255,0.85)';
+                        }
+                        if(label) {
+                            label.style.borderColor = '#00ff66';
+                            label.style.color = '#ffffff';
+                            label.style.textShadow = '0 0 10px #00ff66, 0 0 18px #38bdf8';
                         }
                     } else if(stateName === 'UP') {
-                        orb.style.background = 'rgba(0, 255, 102, 0.52)';
+                        orb.style.background = 'rgba(0, 255, 102, 0.58)';
                         orb.style.borderColor = '#00ff66';
-                        orb.style.boxShadow = '0 0 52px #00ff66, 0 0 110px rgba(0,255,102,1), 0 0 155px rgba(34,197,94,0.9), inset 0 0 32px rgba(0,255,102,0.95)';
+                        orb.style.boxShadow = '0 0 58px #00ff66, 0 0 120px rgba(0,255,102,1), 0 0 165px rgba(56,189,248,0.95), inset 0 0 34px rgba(0,255,102,0.95)';
                         if(ring) {
-                            ring.style.borderColor = '#bbf7d0';
-                            ring.style.boxShadow = '0 0 30px #00ff66';
+                            ring.style.borderColor = '#ffffff';
+                            ring.style.boxShadow = '0 0 34px #00ff66';
+                        }
+                        if(label) {
+                            label.style.borderColor = '#00ff66';
+                            label.style.color = '#a7f3d0';
+                            label.style.textShadow = '0 0 12px #00ff66';
                         }
                     } else if(stateName === 'DOWN') {
-                        orb.style.background = 'rgba(255, 42, 42, 0.54)';
+                        orb.style.background = 'rgba(255, 42, 42, 0.60)';
                         orb.style.borderColor = '#ff2a2a';
-                        orb.style.boxShadow = '0 0 52px #ff2a2a, 0 0 110px rgba(255,42,42,1), 0 0 155px rgba(239,68,68,0.9), inset 0 0 32px rgba(255,42,42,0.95)';
+                        orb.style.boxShadow = '0 0 58px #ff2a2a, 0 0 120px rgba(255,42,42,1), 0 0 165px rgba(244,114,182,0.95), inset 0 0 34px rgba(255,42,42,0.95)';
                         if(ring) {
-                            ring.style.borderColor = '#fecaca';
-                            ring.style.boxShadow = '0 0 30px #ff2a2a';
+                            ring.style.borderColor = '#ffffff';
+                            ring.style.boxShadow = '0 0 34px #ff2a2a';
+                        }
+                        if(label) {
+                            label.style.borderColor = '#ff2a2a';
+                            label.style.color = '#fecaca';
+                            label.style.textShadow = '0 0 12px #ff2a2a';
                         }
                     } else {
-                        orb.style.background = 'rgba(255, 255, 255, 0.14)';
-                        orb.style.borderColor = 'rgba(255, 255, 255, 0.65)';
-                        orb.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.48), inset 0 0 16px rgba(255, 255, 255, 0.35)';
+                        orb.style.background = 'rgba(255, 255, 255, 0.16)';
+                        orb.style.borderColor = 'rgba(255, 255, 255, 0.8)';
+                        orb.style.boxShadow = '0 8px 34px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(255, 255, 255, 0.42)';
                         if(ring) {
-                            ring.style.borderColor = 'rgba(255, 255, 255, 0.75)';
+                            ring.style.borderColor = 'rgba(255, 255, 255, 0.85)';
                             ring.style.boxShadow = 'none';
+                        }
+                        if(label) {
+                            label.style.borderColor = '#38bdf8';
+                            label.style.color = '#ffffff';
+                            label.style.textShadow = '0 0 8px #00ff88, 0 0 14px #38bdf8';
                         }
                     }
                 }
 
-                // Smooth, high-color top-to-bottom laser beam
+                // High-color smooth top-to-bottom laser beam
                 function showTopToBottomLaser() {
                     removeLaserOverlay();
                     var overlay = d.createElement('div');
                     overlay.id = 'siam-laser-overlay';
                     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;pointer-events:none;overflow:hidden;' +
-                        'background:linear-gradient(180deg, rgba(0,255,102,0.12) 0%, rgba(56,189,248,0.05) 50%, rgba(0,20,10,0.20) 100%);';
+                        'background:linear-gradient(180deg, rgba(0,255,102,0.14) 0%, rgba(56,189,248,0.08) 50%, rgba(244,114,182,0.10) 100%);';
 
                     var laserBeam = d.createElement('div');
-                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:-24px;height:18px;' +
-                        'background:linear-gradient(90deg, rgba(0,255,102,0.55) 0%, #00ff66 15%, #38bdf8 50%, #00ff66 85%, rgba(0,255,102,0.55) 100%);' +
-                        'box-shadow:0 -34px 60px rgba(0,255,102,0.7), 0 34px 72px rgba(0,255,102,1), 0 0 42px #00ff66, 0 0 92px rgba(56,189,248,0.95);' +
-                        'animation:siamTopToBottomLaser 1.35s cubic-bezier(0.32, 0.02, 0.45, 1) infinite;';
+                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:-22px;height:20px;' +
+                        'background:linear-gradient(90deg, #00ff66 0%, #38bdf8 35%, #f472b6 68%, #00ff66 100%);' +
+                        'box-shadow:0 -38px 66px rgba(56,189,248,0.85), 0 38px 78px rgba(0,255,102,1), 0 0 48px #00ff66, 0 0 102px rgba(56,189,248,1);' +
+                        'animation:siamTopToBottomLaser 1.2s linear infinite;';
 
                     var trailingCurtain = d.createElement('div');
-                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-84px;height:84px;pointer-events:none;' +
-                        'background:linear-gradient(180deg, rgba(56,189,248,0) 0%, rgba(0,255,102,0.20) 65%, rgba(167,243,208,0.55) 100%);';
+                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-88px;height:88px;pointer-events:none;' +
+                        'background:linear-gradient(180deg, rgba(244,114,182,0) 0%, rgba(56,189,248,0.24) 55%, rgba(0,255,102,0.58) 100%);';
 
                     var hotCore = d.createElement('div');
-                    hotCore.style.cssText = 'position:absolute;left:3%;right:3%;top:6px;height:6px;border-radius:999px;pointer-events:none;' +
-                        'background:linear-gradient(90deg, rgba(255,255,255,0.25) 0%, #ffffff 50%, rgba(255,255,255,0.25) 100%);' +
-                        'box-shadow:0 0 22px #ffffff, 0 0 44px #00ff66;';
+                    hotCore.style.cssText = 'position:absolute;left:2%;right:2%;top:7px;height:6px;border-radius:999px;pointer-events:none;' +
+                        'background:linear-gradient(90deg, #fef08a 0%, #ffffff 50%, #fef08a 100%);' +
+                        'box-shadow:0 0 24px #ffffff, 0 0 48px #00ff66;';
 
                     laserBeam.appendChild(trailingCurtain);
                     laserBeam.appendChild(hotCore);
@@ -936,31 +956,31 @@ def bot_script():
                     banner.id = 'siam-signal-banner';
 
                     var bgGrad = isUp
-                        ? 'linear-gradient(135deg, rgba(4, 58, 26, 0.97), rgba(16, 185, 129, 0.94))'
-                        : 'linear-gradient(135deg, rgba(88, 10, 18, 0.97), rgba(225, 29, 72, 0.94))';
+                        ? 'linear-gradient(135deg, rgba(2, 64, 28, 0.98), rgba(16, 185, 129, 0.96), rgba(6, 182, 212, 0.94))'
+                        : 'linear-gradient(135deg, rgba(96, 8, 20, 0.98), rgba(225, 29, 72, 0.96), rgba(192, 38, 211, 0.94))';
                     var borderCol = isUp ? '#00ff66' : '#ff2a2a';
                     var glowShadow = isUp
-                        ? '0 0 42px rgba(0,255,102,1), 0 0 86px rgba(16,185,129,0.85)'
-                        : '0 0 42px rgba(255,42,42,1), 0 0 86px rgba(225,29,72,0.85)';
-                    var textCol = isUp ? '#6ee7b7' : '#fda4af';
+                        ? '0 0 48px rgba(0,255,102,1), 0 0 96px rgba(56,189,248,0.9)'
+                        : '0 0 48px rgba(255,42,42,1), 0 0 96px rgba(244,114,182,0.9)';
+                    var textCol = isUp ? '#86efac' : '#fecdd3';
                     var titleLabel = isUp ? '▲ UP' : '▼ DOWN';
                     var subLabel = autoExecuted
-                        ? ((isUp ? 'BUY AUTO EXECUTED (' : 'SELL AUTO EXECUTED (') + tfLabel + ')')
+                        ? ((isUp ? 'BUY SINGLE EXECUTED (' : 'SELL SINGLE EXECUTED (') + tfLabel + ')')
                         : ((isUp ? 'UP SIGNAL (' : 'DOWN SIGNAL (') + tfLabel + ' - POPUP ONLY)');
 
                     banner.style.cssText = 'position:fixed;top:' + Math.round(anchor.top) + 'px;left:' + Math.round(anchor.left) + 'px;' +
-                        'transform:translate(-50%, 0);min-width:210px;padding:10px 24px;border-radius:15px;text-align:center;' +
+                        'transform:translate(-50%, 0);min-width:215px;padding:10px 26px;border-radius:15px;text-align:center;' +
                         'background:' + bgGrad + ';' +
                         'border:2.5px solid ' + borderCol + ';' +
                         'box-shadow:' + glowShadow + ';' +
                         'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
                         'z-index:2147483647;pointer-events:none;' +
                         'font-family:"Segoe UI",Arial,sans-serif;' +
-                        'animation:siamChartBottomPop 0.2s ease-out forwards;';
+                        'animation:siamChartBottomPop 0.18s ease-out forwards;';
 
                     banner.innerHTML = '' +
-                        '<div style="font-size:9px;font-weight:800;letter-spacing:1.2px;color:#f8fafc;margin-bottom:1px;">' + botTitleText + '</div>' +
-                        '<div style="font-size:31px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 22px ' + borderCol + ';letter-spacing:1.3px;">' + titleLabel + '</div>' +
+                        '<div style="font-size:9.5px;font-weight:900;letter-spacing:1.2px;color:#ffffff;margin-bottom:1px;">' + botTitleText + '</div>' +
+                        '<div style="font-size:32px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 24px ' + borderCol + ';letter-spacing:1.3px;">' + titleLabel + '</div>' +
                         '<div style="font-size:9.5px;font-weight:800;color:#ffffff;margin-top:2px;letter-spacing:0.6px;">' + subLabel + '</div>';
 
                     hostRoot.appendChild(banner);
@@ -1035,7 +1055,6 @@ def bot_script():
                     if(el.tagName === 'CANVAS' || el.closest('canvas')) return false;
 
                     var rect = el.getBoundingClientRect();
-                    // Must sit in the lower trade action zone (never top header, asset picker, or chart)
                     if(rect.top < window.innerHeight * 0.62 || rect.bottom > window.innerHeight + 4) return false;
                     if(rect.width < 46 || rect.height < 30 || rect.width > window.innerWidth * 0.65) return false;
 
@@ -1046,33 +1065,39 @@ def bot_script():
                     return true;
                 }
 
-                function fireVerifiedTradeClick(el) {
+                // Strictly fires ONE single click (never double mousedown/mouseup/click)
+                function fireSingleTradeClick(el) {
                     if(!isSafeTradeActionElement(el)) return false;
                     try {
                         var rect = el.getBoundingClientRect();
                         var cx = rect.left + rect.width * 0.5;
                         var cy = rect.top + rect.height * 0.5;
-                        var opts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
                         if(typeof PointerEvent === 'function') {
-                            el.dispatchEvent(new PointerEvent('pointerdown', opts));
-                            el.dispatchEvent(new PointerEvent('pointerup', opts));
+                            el.dispatchEvent(new PointerEvent('pointerdown', {
+                                bubbles: true, cancelable: true, clientX: cx, clientY: cy, button: 0, buttons: 1
+                            }));
                         }
-                        el.dispatchEvent(new MouseEvent('mousedown', opts));
-                        el.dispatchEvent(new MouseEvent('mouseup', opts));
-                        el.dispatchEvent(new MouseEvent('click', opts));
                         if(typeof el.click === 'function') {
                             el.click();
+                        } else {
+                            el.dispatchEvent(new MouseEvent('click', {
+                                bubbles: true, cancelable: true, clientX: cx, clientY: cy, button: 0
+                            }));
                         }
                         return true;
                     } catch(e) {
-                        try { el.click(); return true; } catch(err) { return false; }
+                        try {
+                            el.click();
+                            return true;
+                        } catch(err) {
+                            return false;
+                        }
                     }
                 }
 
-                function executeQuotexAutoTrade(isUp) {
+                function executeQuotexSingleTrade(isUp) {
                     var nowMs = Date.now();
-                    if(nowMs - lastAutoTradeTs < 1200) return false;
-                    lastAutoTradeTs = nowMs;
+                    if(nowMs - lastAutoTradeTs < SINGLE_TRADE_COOLDOWN_MS) return false;
 
                     var candidates = Array.prototype.slice.call(
                         d.querySelectorAll('button, [role="button"], a, div, span')
@@ -1087,7 +1112,6 @@ def bot_script():
                         var ownText = ((el.innerText || el.textContent || '') + ' ' + (el.className || '') + ' ' + (el.getAttribute('aria-label') || '')).toUpperCase().replace(/\s+/g, ' ').trim();
                         if(!ownText || ownText.length > 65) continue;
 
-                        // Skip inputs, time pickers, or amount controls
                         if(el.querySelector('input, select, textarea') || /\b(TIME|AMOUNT|INVEST|EXPIRY|BALANCE|DEMO|REAL)\b/.test(ownText)) {
                             continue;
                         }
@@ -1122,10 +1146,12 @@ def bot_script():
 
                     if(scored.length > 0) {
                         scored.sort(function(a, b){ return b.score - a.score; });
-                        if(fireVerifiedTradeClick(scored[0].el)) return true;
+                        if(fireSingleTradeClick(scored[0].el)) {
+                            lastAutoTradeTs = Date.now();
+                            return true;
+                        }
                     }
 
-                    // Strict lower action-bar button fallback (only real buttons/role=button at bottom)
                     var bottomActionBtns = candidates.filter(function(el){
                         if(!isSafeTradeActionElement(el)) return false;
                         var isBtn = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
@@ -1139,13 +1165,17 @@ def bot_script():
                             return a.getBoundingClientRect().left - b.getBoundingClientRect().left;
                         });
                         var pickEl = isUp ? bottomActionBtns[0] : bottomActionBtns[bottomActionBtns.length - 1];
-                        return fireVerifiedTradeClick(pickEl);
+                        if(fireSingleTradeClick(pickEl)) {
+                            lastAutoTradeTs = Date.now();
+                            return true;
+                        }
                     }
                     return false;
                 }
 
                 function stopScanningAndReset() {
                     isScanning = false;
+                    scanInFlight = false;
                     if(window.__siamScanTimeout) clearTimeout(window.__siamScanTimeout);
                     if(window.__siamGlowTimeout) clearTimeout(window.__siamGlowTimeout);
                     removeLaserOverlay();
@@ -1153,13 +1183,15 @@ def bot_script():
                 }
 
                 function startLaserScanAndTrade() {
-                    if(isScanning) {
+                    if(isScanning || scanInFlight) {
                         stopScanningAndReset();
                         playBeep(420, 260, 0.12);
                         return;
                     }
 
                     isScanning = true;
+                    scanInFlight = true;
+                    var singleScanTradeDone = false;
                     if(window.__siamGlowTimeout) clearTimeout(window.__siamGlowTimeout);
 
                     setOrbState('SCANNING');
@@ -1180,8 +1212,9 @@ def bot_script():
                         if(!isScanning) return;
 
                         signalReq.then(function(data){
-                            if(!isScanning) return;
+                            if(!isScanning || !scanInFlight) return;
                             isScanning = false;
+                            scanInFlight = false;
                             removeLaserOverlay();
 
                             var sig = String((data && data.signal) || '').toUpperCase();
@@ -1202,8 +1235,9 @@ def bot_script():
                                 playBeep(640, 280, 0.20);
                             }
 
-                            if(shouldAutoTrade) {
-                                didTrade = executeQuotexAutoTrade(isUp);
+                            if(shouldAutoTrade && !singleScanTradeDone) {
+                                singleScanTradeDone = true;
+                                didTrade = executeQuotexSingleTrade(isUp);
                             }
 
                             showChartBottomDirectionBanner(isUp, tfInfo.label, didTrade);
@@ -1214,10 +1248,11 @@ def bot_script():
                         }).catch(function(){
                             if(!isScanning) return;
                             isScanning = false;
+                            scanInFlight = false;
                             removeLaserOverlay();
                             setOrbState('IDLE');
                         });
-                    }, 2400);
+                    }, 2200);
                 }
 
                 // Drag & Click Handler for the Glass Orb
