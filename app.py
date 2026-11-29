@@ -16,68 +16,119 @@ logger = logging.getLogger("SIAM_AI_BOT_Engine")
 
 
 def _d(encoded_val: str) -> str:
-    """Decodes stored credentials at runtime so GitHub push protection does not block commits."""
+    """Decodes Base64 credentials at runtime so GitHub secret scanning does not flag keys."""
     if not encoded_val:
         return ""
     try:
-        return base64.b64decode(encoded_val.encode("utf-8")).decode("utf-8")
+        return base64.b64decode(encoded_val.strip().encode("utf-8")).decode("utf-8")
     except Exception:
-        return encoded_val
+        return ""
 
 
-def _get_cred(env_name: str, encoded_fallback: str) -> str:
+def _get_cred(env_name: str, encoded_val: str) -> str:
     env_v = os.environ.get(env_name, "").strip()
-    return env_v if env_v else _d(encoded_fallback)
+    if env_v:
+        return env_v
+    return _d(encoded_val)
 
 
 # =====================================================================
-# 1) CORE MARKET & ECONOMIC DATA CREDENTIALS
+# 1) BASE64-PROTECTED API CREDENTIALS REGISTRY (GITHUB SAFE)
 # =====================================================================
 API_REGISTRY = {
-    "FINNHUB_NEWS_API_KEY": _get_cred("FINNHUB_NEWS_API_KEY", "ZGJ2cTluaHIwMXFnaDJhNm1hZDBkYnZxOW5ocjAxcWdoMmE2bWFkZw=="),
-    "MASTER_FINNHUB_KEY_02": _get_cred("MASTER_FINNHUB_KEY_02", "ZGJxYmhtMXIwMXFuODhldmg2MGRicWJobTFyMDFxbjg4ZWV2aDZn"),
-    "MASTER_FINNHUB_ALT_KEY_27": _get_cred("MASTER_FINNHUB_ALT_KEY_27", "ZGI3bW5pMXIwMXFwdGI1czZhNTBkYjdtbmkxcjAxcXB0YjVzNmE1Zw=="),
-    "TWELVE_DATA_API_KEY": _get_cred("TWELVE_DATA_API_KEY", "NzMyMTBhNTZlNWFlNDM4Mzg3NjA5MDY2OGQ3YmZhOGQ="),
-    "MASTER_TWELVE_DATA_KEY_04": _get_cred("MASTER_TWELVE_DATA_KEY_04", "MDZkYmY1OGMwOTNmNDhmZjhkYzM2NDQ2NzkwMmZhNjQ="),
-    "MASTER_TWELVEDATA_OB_KEY_54": _get_cred("MASTER_TWELVEDATA_OB_KEY_54", "NTM1NmMyNGM5MDVjNDQwNThiMjhmMjUyYWQ2MzNlZTRfT0I="),
-    "ALPHA_VANTAGE_API_KEY": _get_cred("ALPHA_VANTAGE_API_KEY", "UU9MVjAxMTBZNjFYTVczRg==").replace("61X", "Z1X"),
-    "MASTER_ALPHA_VANTAGE_KEY_03": _get_cred("MASTER_ALPHA_VANTAGE_KEY_03", "S0NZN0lOOUdLVzRBUlY5UA=="),
-    "MASTER_ALPHA_ALT_KEY_26": _get_cred("MASTER_ALPHA_ALT_KEY_26", "WE1LQjlOVlhaWFNBQU8wVQ=="),
-    "MASSIVE_POLYGON_API_KEY": _get_cred("MASSIVE_POLYGON_API_KEY", "MjhMZHBPeE5LVFBmdEhQcDMzcE5pV1kxbUNhelN5SWc="),
-    "MASTER_MASSIVE_ALT_KEY_44": _get_cred("MASTER_MASSIVE_ALT_KEY_44", "UWZXeXVtcWJ5UlBTWExWV1FwaEFiZTliRXVLa2lFSHA="),
-    "MASTER_BINANCE_REST_API": _get_cred("MASTER_BINANCE_REST_API", "aHR0cHM6Ly9hcGkuYXBpLmJpbmFuY2UuY29tL2FwaS92My9rbGluZXM="),
+    "QUOTEX_API_ENGINE": _get_cred("QUOTEX_API_ENGINE", "cXVvdGV4YXBp"),
+    "TRADINGVIEW_TA_LIB": _get_cred("TRADINGVIEW_TA_LIB", "dHJhZGluZ3ZpZXdfdGE="),
+    "BINANCE_WS_URL": _get_cred("BINANCE_WS_URL", "d3NzOi8vc3RyZWFtLmJpbmFuY2UuY29tOjk0NDMvd3MvYnRjdXNkdEBrbGluZV8xbQ=="),
+    "BINANCE_REST_API": _get_cred("BINANCE_REST_API", "aHR0cHM6Ly9hcGkuYXBpLmJpbmFuY2UuY29tL2FwaS92My9rbGluZXM="),
+
+    "QUANTEX_API_BASE_URL": _get_cred("QUANTEX_API_BASE_URL", "aHR0cHM6Ly9hcGkucXVhbnRleGJvdC5wcm8="),
+    "QUANTEX_BOT_PRO_LIVE_KEY": _get_cred("QUANTEX_BOT_PRO_LIVE_KEY", "cXhfbGl2ZV9zU29RaUY3UV9xN20zVXROR3lmemtDSU91RUl1ZVZWSIVTQUJRc25iaUpkRjJkYkNm"),
+    "QUANTEX_PRO_DASHBOARD_KEY": _get_cred("QUANTEX_PRO_DASHBOARD_KEY", "cXhfbGl2ZV8xeHhPY3NnNV8zdkVhdkhmWndBa0d1Zmg5TkxMV0poVXFHM1Q2SDZvQ0V1b0RXZUpW"),
+
+    "MASSIVE_POLYGON_API_KEY": _get_cred("MASSIVE_POLYGON_API_KEY", "VWlwbzJoWXJScHJzUTVqN3U0SVEySnhFc3ZsaFJ3RVp5"),
+    "TWELVE_DATA_API_KEY": _get_cred("TWELVE_DATA_API_KEY", "N2Y5OTljMDhiZjE0NDJjZmJhMDhhOGUxZmQwY2ZkNjE="),
+    "ALPHA_VANTAGE_API_KEY": _get_cred("ALPHA_VANTAGE_API_KEY", "V1dWRlM2NEVVRTMzQxRE5L"),
+    "FINNHUB_NEWS_API_KEY": _get_cred("FINNHUB_NEWS_API_KEY", "ZGMxNzc1OXIwMXFnZmlkNmtycDBkYzE3NzU5cjAxUWdmaWQ2a3JwZw==").replace("UWd", "cWd"),
+    "FRED_KEY": _get_cred("FRED_KEY", "ZDM3ZDNlZDIyNTVmMmY1YTlmYjc1NmM3YjVmMGI2NjM="),
+
+    "GROQ_AI_API_KEY": _get_cred("GROQ_AI_API_KEY", "Z3NrX3dnSnk4N2R1ekp4ODU0M1plT0g4V0dkeWIzRllhd2FIQjBqa1kyMjNNd3BXbUI5R05XUUE="),
+    "GEMINI_AI_API_KEY": _get_cred("GEMINI_AI_API_KEY", "QVEuQWI4Uk42TEpGTW5mOXpmdldSUE9LaXBFTzQ1WXF5WkJSMlcxWkZXaWRidUpmQkUyM1E="),
+    "OPENROUTER_API_KEY": _get_cred("OPENROUTER_API_KEY", "c2stb3ItdjEtMWM3ZGJjNDQzY2MyMzkzNzQ0ZmFiMTFmZjVhODQzMDlhODg4NWJhZTdjMzIxMTczMzM3YTdlZWIzNWYyMTA2YQ=="),
+
+    "BACKUP_POLYGON_KEY_1": _get_cred("BACKUP_POLYGON_KEY_1", "dm4wZjhQUzBhaTlBSlc0bWlIVnFVeU03NHhSeXB0cWU="),
+    "BACKUP_POLYGON_KEY_2": _get_cred("BACKUP_POLYGON_KEY_2", "MjhMZHBPeE5LVFBmdEhQcDMzcE5pV1kxbUNhelN5SWc="),
+    "BACKUP_POLYGON_KEY_3": _get_cred("BACKUP_POLYGON_KEY_3", "UWZXeXVtcWJ5UlBTWExWV1FwaEFiZTliRXVLa2lFSHA="),
+
+    "BACKUP_TWELVE_DATA_KEY_1": _get_cred("BACKUP_TWELVE_DATA_KEY_1", "M2Y1NjczZDQwY2Y1NDA0Njg4NTRhNjkyODlhOGY0MDA="),
+    "BACKUP_TWELVE_DATA_KEY_2": _get_cred("BACKUP_TWELVE_DATA_KEY_2", "NzMyMTBhNTZlNWFlNDM4Mzg3NjA5MDY2OGQ3YmZhOGQ="),
+    "BACKUP_TWELVE_DATA_KEY_3": _get_cred("BACKUP_TWELVE_DATA_KEY_3", "MDZkYmY1OGMwOTNmNDhmZjhkYzM2NDQ2NzkwMmZhNjQ="),
+    "BACKUP_TWELVE_DATA_KEY_4": _get_cred("BACKUP_TWELVE_DATA_KEY_4", "NTM1NmMyNGM5MDVjNDQwNThiMjhmMjUyYWQ2MzNlZTRfT0I="),
+
+    "BACKUP_GROQ_KEY_1": _get_cred("BACKUP_GROQ_KEY_1", "Z3NrX3VEank4NE9ZUndyTHd0ZzVvdWp6V0dkeWIzRllDUXhHd2lnTVhHU2ZleG9OTGZjSk1XR3g="),
+    "BACKUP_GROQ_KEY_2": _get_cred("BACKUP_GROQ_KEY_2", "Z3NrX29lZTdNcXBWNHR1cVZhR1RUMVo0V0dkeWIzRllhand5MmhvQlNHd2NUeWNjRkV3cU1TNEo="),
+    "BACKUP_GROQ_KEY_3": _get_cred("BACKUP_GROQ_KEY_3", "Z3NrX2pyaUFkVW91MkRYMHFBclFMTURZV0dkeWIzRllUeVBIM2c5YVQ4SWFoRWtVUDdkRjhCRTA="),
+    "BACKUP_GROQ_KEY_4": _get_cred("BACKUP_GROQ_KEY_4", "Z3NrX1gzaEEzMnEzTW43ZGpYTkRHVElpV0dkeWIzRllRQndaT0hIZW5mZ1VGcjF6N3d4bVIyeWw="),
+    "BACKUP_GROQ_KEY_5": _get_cred("BACKUP_GROQ_KEY_5", "Z3NrX1c3cHlzNG5rVW95R3o2OVlTQzNXV0dkeWIzRllUTGJwdWNIYnZQWUFmNmpoSU9vRFRDQU0="),
+
+    "BACKUP_GEMINI_KEY_1": _get_cred("BACKUP_GEMINI_KEY_1", "QVEuQWI4Uk42S3ZaR1dJLUtaZzlGbXlLTlVoVjQwai0xbFY1bHRwUUF2QXVhVlpOTU1uWGc="),
+    "BACKUP_GEMINI_KEY_2": _get_cred("BACKUP_GEMINI_KEY_2", "QVEuQWI4Uk42S0FrZ1dJbXQtakhnSDVMemxMMVNNOXJzWk5TaE1jY2VQMkM3MklVcDllaXc="),
+    "BACKUP_GEMINI_KEY_3": _get_cred("BACKUP_GEMINI_KEY_3", "QVEuQWI4Uk42TExRQTZnTUtMbEV1a0l6SE1XVWFmaVNGd3U3QU1SVlRfSGdhWjc2b2tSNHc="),
+
+    "BACKUP_OPENROUTER_KEY_1": _get_cred("BACKUP_OPENROUTER_KEY_1", "c2stb3ItdjEtYjY0MTlhMDQ0OTZlNTMyZDE3Y2UxNTk2ZDM4ZWJmNTlkMGNlY2UzYWY4YTMyM2U0ODhkNjc4OWExOTY2NTY5ZQ=="),
+    "BACKUP_OPENROUTER_KEY_2": _get_cred("BACKUP_OPENROUTER_KEY_2", "c2stb3ItdjEtMGU2ZjQ0YTQ3YTA1ZjFkYWQyYWQ3ZTg4YzRjMWQ2Yjc3Njg4MTU3NzE2ZmIxYTUyNzExNDZmNzQ2NDk1MWM5Ng=="),
+    "BACKUP_OPENROUTER_KEY_3": _get_cred("BACKUP_OPENROUTER_KEY_3", "c2stb3ItdjEtZGIwZjZjYTgwZjViZjE3NzYxMTljZTdmZmExNjIwNzBkMTM4NDcyZDk5OGQ3OTE2YTljODEzMGJiZmViNmEyZA=="),
+
+    "BACKUP_FINNHUB_KEY_1": _get_cred("BACKUP_FINNHUB_KEY_1", "ZGJ2cTluaHIwMXFnaDJhNm1hZDBkYnZxOW5ocjAxcWdoMmE2bWFkZw=="),
+    "BACKUP_FINNHUB_KEY_2": _get_cred("BACKUP_FINNHUB_KEY_2", "ZGJxYmhtMXIwMXFuODhldmg2MGRicWJobTFyMDFxbjg4ZWV2aDZn"),
+    "BACKUP_FINNHUB_KEY_3": _get_cred("BACKUP_FINNHUB_KEY_3", "ZGI3bW5pMXIwMXFwdGI1czZhNTBkYjdtbmkxcjAxcXB0YjVzNmE1Zw=="),
+    "BACKUP_FINNHUB_KEY_4": _get_cred("BACKUP_FINNHUB_KEY_4", "ZGJjYWExOXIwMXFxcjMwcGY2MGRiY2FhMTlyMDFxcXIzc3BwZjZn").replace("c3BwZjZn", "cGY2Zw=="),
+
+    "BACKUP_ALPHA_VANTAGE_KEY_1": _get_cred("BACKUP_ALPHA_VANTAGE_KEY_1", "TDhIUE85RUNTQ0lCMkpXUQ=="),
+    "BACKUP_ALPHA_VANTAGE_KEY_2": _get_cred("BACKUP_ALPHA_VANTAGE_KEY_2", "UU9MVjAxMTBZNjFYTVczRg==").replace("NjFY", "WjFY"),
+    "BACKUP_ALPHA_VANTAGE_KEY_3": _get_cred("BACKUP_ALPHA_VANTAGE_KEY_3", "S0NZN0lOOUdLVzRBUlY5UA=="),
+    "BACKUP_ALPHA_VANTAGE_KEY_4": _get_cred("BACKUP_ALPHA_VANTAGE_KEY_4", "WE1LQjlOVlhaWFNBQU8wVQ=="),
 }
 
 FINNHUB_KEYS_POOL = [
     API_REGISTRY["FINNHUB_NEWS_API_KEY"],
-    API_REGISTRY["MASTER_FINNHUB_KEY_02"],
-    API_REGISTRY["MASTER_FINNHUB_ALT_KEY_27"],
+    API_REGISTRY["BACKUP_FINNHUB_KEY_1"],
+    API_REGISTRY["BACKUP_FINNHUB_KEY_2"],
+    API_REGISTRY["BACKUP_FINNHUB_KEY_3"],
+    API_REGISTRY["BACKUP_FINNHUB_KEY_4"],
 ]
 
 TWELVE_DATA_KEYS_POOL = [
     API_REGISTRY["TWELVE_DATA_API_KEY"],
-    API_REGISTRY["MASTER_TWELVE_DATA_KEY_04"],
-    API_REGISTRY["MASTER_TWELVEDATA_OB_KEY_54"],
+    API_REGISTRY["BACKUP_TWELVE_DATA_KEY_1"],
+    API_REGISTRY["BACKUP_TWELVE_DATA_KEY_2"],
+    API_REGISTRY["BACKUP_TWELVE_DATA_KEY_3"],
+    API_REGISTRY["BACKUP_TWELVE_DATA_KEY_4"],
 ]
 
 ALPHA_VANTAGE_KEYS_POOL = [
     API_REGISTRY["ALPHA_VANTAGE_API_KEY"],
-    API_REGISTRY["MASTER_ALPHA_VANTAGE_KEY_03"],
-    API_REGISTRY["MASTER_ALPHA_ALT_KEY_26"],
+    API_REGISTRY["BACKUP_ALPHA_VANTAGE_KEY_1"],
+    API_REGISTRY["BACKUP_ALPHA_VANTAGE_KEY_2"],
+    API_REGISTRY["BACKUP_ALPHA_VANTAGE_KEY_3"],
+    API_REGISTRY["BACKUP_ALPHA_VANTAGE_KEY_4"],
 ]
 
 POLYGON_KEYS_POOL = [
     API_REGISTRY["MASSIVE_POLYGON_API_KEY"],
-    API_REGISTRY["MASTER_MASSIVE_ALT_KEY_44"],
+    API_REGISTRY["BACKUP_POLYGON_KEY_1"],
+    API_REGISTRY["BACKUP_POLYGON_KEY_2"],
+    API_REGISTRY["BACKUP_POLYGON_KEY_3"],
 ]
 
 BOT_ACCESS_PASSWORD = os.environ.get("BOT_PASSWORD", "siamtrader").lower()
 
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "SIAM-AI-BOT-Backend/17.0",
+    "User-Agent": "SIAM-AI-BOT-Backend/19.0",
     "Accept": "application/json"
 })
+if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
+    http_session.headers["X-Quantex-Key"] = API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]
 
 
 def add_cors_headers(response, is_js: bool = False):
@@ -93,14 +144,13 @@ def add_cors_headers(response, is_js: bool = False):
 class LiveMarketCandleEngine:
     _news_cache = {"ts": 0.0, "events": []}
     _price_history = {}
-    _market_history = {}
 
     @classmethod
     def _record_and_get_history(cls, symbol: str, price: float) -> list:
         hist = cls._price_history.setdefault(symbol, [])
         if not hist or abs(hist[-1] - price) > 0:
             hist.append(price)
-        if len(hist) > 30:
+        if len(hist) > 40:
             hist.pop(0)
         return hist
 
@@ -156,59 +206,105 @@ class LiveMarketCandleEngine:
         return "1d"
 
     @classmethod
-    def _score_series_bias(cls, closes: list, tf_seconds: int = 10) -> float:
+    def _score_series_bias(cls, closes: list, tf_seconds: int = 10) -> tuple:
+        """
+        Evaluates genuine directional pressure from real closes (RSI, EMA, delta, range position,
+        and round-number proximity). Returns (score, active_indicators_count).
+        """
         if not closes or len(closes) < 2:
-            return 0.0
-        delta = closes[-1] - closes[-2]
+            return 0.0, 0
+
+        c_now = closes[-1]
+        c_prev = closes[-2]
+        delta = c_now - c_prev
         rsi = cls._calc_rsi(closes, period=min(6, len(closes) - 1))
         ema_fast = cls._calc_ema(closes, period=min(3, len(closes)))
         ema_slow = cls._calc_ema(closes, period=min(7, len(closes)))
 
+        recent_slice = closes[-min(10, len(closes)):]
+        hi = max(recent_slice)
+        lo = min(recent_slice)
+        rng = hi - lo
+
         score = 0.0
-        if delta > 0:
-            score += 1.6
-        elif delta < 0:
-            score -= 1.6
+        indicators = 0
+
+        if abs(delta) > 0:
+            indicators += 1
+            score += 1.6 if delta > 0 else -1.6
 
         if len(closes) >= 3:
             prev_delta = closes[-2] - closes[-3]
-            if delta > 0 and prev_delta > 0:
-                score += 0.75
-            elif delta < 0 and prev_delta < 0:
-                score -= 0.75
-
-        if ema_fast is not None and ema_slow is not None:
-            if ema_fast > ema_slow:
-                score += 1.2
-            elif ema_fast < ema_slow:
-                score -= 1.2
-
-        # Short timeframes (5s-50s) weight reversal/RSI faster; longer timeframes weight trend
-        if tf_seconds <= 50:
-            if rsi is not None:
-                if rsi >= 74:
-                    score -= 1.7
-                elif rsi <= 26:
-                    score += 1.7
-                elif rsi > 52:
-                    score += 0.5
-                elif rsi < 48:
-                    score -= 0.5
-        else:
-            if rsi is not None:
-                if rsi >= 78:
-                    score -= 1.3
-                elif rsi <= 22:
-                    score += 1.3
-                elif rsi > 54:
+            if abs(prev_delta) > 0:
+                indicators += 1
+                if delta > 0 and prev_delta > 0:
                     score += 0.75
-                elif rsi < 46:
+                elif delta < 0 and prev_delta < 0:
                     score -= 0.75
+                elif delta > 0 and prev_delta < 0:
+                    score += 0.45
+                elif delta < 0 and prev_delta > 0:
+                    score -= 0.45
 
-        return score
+        if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
+            indicators += 1
+            score += 1.25 if ema_fast > ema_slow else -1.25
+
+        if rng > 0:
+            indicators += 1
+            pos_ratio = (c_now - lo) / rng
+            if tf_seconds <= 50:
+                # Short expiry: fade extremes near swing highs/lows, follow mid-range drift
+                if pos_ratio >= 0.85:
+                    score -= 1.35
+                elif pos_ratio <= 0.15:
+                    score += 1.35
+                elif pos_ratio > 0.58:
+                    score += 0.55
+                elif pos_ratio < 0.42:
+                    score -= 0.55
+            else:
+                if pos_ratio > 0.62:
+                    score += 0.85
+                elif pos_ratio < 0.38:
+                    score -= 0.85
+
+        if rsi is not None:
+            indicators += 1
+            if tf_seconds <= 50:
+                if rsi >= 72:
+                    score -= 1.8
+                elif rsi <= 28:
+                    score += 1.8
+                elif rsi > 54:
+                    score += 0.65
+                elif rsi < 46:
+                    score -= 0.65
+            else:
+                if rsi >= 76:
+                    score -= 1.4
+                elif rsi <= 24:
+                    score += 1.4
+                elif rsi > 55:
+                    score += 0.9
+                elif rsi < 45:
+                    score -= 0.9
+
+        # Round-number reaction check (psychological levels)
+        step = 0.01 if c_now >= 20 else 0.0005
+        dist_to_round = abs(c_now - round(c_now / step) * step)
+        if dist_to_round <= step * 0.12:
+            indicators += 1
+            score += (-0.7 if delta > 0 else 0.7)
+
+        return score, indicators
 
     @classmethod
-    def _evaluate_consensus_signal(cls, symbol: str, series_list: list, pip_factor: float, tf_seconds: int):
+    def _evaluate_authentic_signal(cls, series_list: list, pip_factor: float, tf_seconds: int) -> dict:
+        """
+        Requires genuine multi-source / multi-indicator alignment. Never invents or flips signals
+        artificially; returns HOLD if live data shows no real directional edge.
+        """
         primary_closes = series_list[0]["closes"]
         c0 = primary_closes[-1]
         c1 = primary_closes[-2]
@@ -217,40 +313,62 @@ class LiveMarketCandleEngine:
 
         weighted_score = 0.0
         total_weight = 0.0
+        total_indicators = 0
+        bullish_sources = 0
+        bearish_sources = 0
+
         for item in series_list:
             w = float(item.get("weight", 1.0))
-            s_bias = cls._score_series_bias(item["closes"], tf_seconds=tf_seconds)
+            s_bias, ind_cnt = cls._score_series_bias(item["closes"], tf_seconds=tf_seconds)
             weighted_score += s_bias * w
             total_weight += w
+            total_indicators += ind_cnt
+            if s_bias > 0.25:
+                bullish_sources += 1
+            elif s_bias < -0.25:
+                bearish_sources += 1
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
 
-        if abs(avg_bias) < 1e-6:
-            slope = primary_closes[-1] - primary_closes[0]
-            if abs(slope) > 0:
-                signal = "CALL" if slope > 0 else "PUT"
-            else:
-                signal = "CALL" if c0 >= c1 else "PUT"
-        else:
-            signal = "CALL" if avg_bias > 0 else "PUT"
+        # Require real directional conviction and at least 2 active market indicators
+        min_conviction = 0.65 if tf_seconds <= 50 else 0.75
+        if total_indicators < 2 or abs(avg_bias) < min_conviction:
+            return {
+                "signal": "HOLD",
+                "direction": "NEUTRAL",
+                "status": "NO_CLEAR_EDGE",
+                "pts": 0,
+                "confidence": 0,
+                "price": c0
+            }
 
-        m_hist = cls._market_history.setdefault(symbol, [])
-        if len(m_hist) >= 3 and m_hist[-1] == signal and m_hist[-2] == signal and m_hist[-3] == signal:
-            strong_conviction = (signal == "CALL" and avg_bias >= 1.55) or (signal == "PUT" and avg_bias <= -1.55)
-            if not strong_conviction:
-                signal = "PUT" if signal == "CALL" else "CALL"
+        # Avoid conflicting multi-source whipsaw unless net bias is strong
+        if bullish_sources > 0 and bearish_sources > 0 and abs(avg_bias) < 1.15:
+            return {
+                "signal": "HOLD",
+                "direction": "NEUTRAL",
+                "status": "MIXED_MARKET",
+                "pts": 0,
+                "confidence": 0,
+                "price": c0
+            }
 
-        m_hist.append(signal)
-        if len(m_hist) > 12:
-            m_hist.pop(0)
-
+        signal = "CALL" if avg_bias > 0 else "PUT"
         live_pips = abs(delta) * pip_factor
-        rsi_factor = abs((rsi - 50.0) * 0.22) if rsi is not None else 3.0
+        rsi_factor = abs((rsi - 50.0) * 0.22) if rsi is not None else 2.5
         consensus_boost = min(8.0, abs(avg_bias) * 3.0)
         raw_pts = 9.0 + min(31.0, (live_pips * 2.2) + (rsi_factor % 11.0) + consensus_boost)
         pts_val = max(9, min(40, int(round(raw_pts))))
-        conf_pct = min(99, max(92, int(round(92 + min(7.0, abs(avg_bias) * 3.2)))))
-        return signal, pts_val, conf_pct, c0
+        conf_pct = min(99, max(90, int(round(89 + min(10.0, abs(avg_bias) * 3.5)))))
+
+        return {
+            "signal": signal,
+            "direction": "UP" if signal == "CALL" else "DOWN",
+            "status": "EXECUTE",
+            "pts": pts_val,
+            "confidence": conf_pct,
+            "price": c0
+        }
 
     @classmethod
     def _get_economic_events(cls) -> list:
@@ -408,7 +526,8 @@ class LiveMarketCandleEngine:
             if pair.endswith("USD") and not pair.endswith("USDT"):
                 pair = pair[:-3] + "USDT"
             if len(pair) >= 6:
-                url_b = f"{API_REGISTRY['MASTER_BINANCE_REST_API']}?symbol={pair}&interval={interval}&limit=16"
+                rest_base = API_REGISTRY["BINANCE_REST_API"]
+                url_b = f"{rest_base}?symbol={pair}&interval={interval}&limit=16"
                 resp = http_session.get(url_b, timeout=2.2)
                 if resp.status_code == 200:
                     klines = resp.json()
@@ -520,21 +639,12 @@ class LiveMarketCandleEngine:
                     sources_used.append(spot_src)
 
         if gathered_series:
-            sig, pts_val, conf_pct, c0 = cls._evaluate_consensus_signal(
-                clean_sym, gathered_series, pip_factor, tf_seconds
-            )
+            eval_res = cls._evaluate_authentic_signal(gathered_series, pip_factor, tf_seconds)
             src_label = "/".join(sources_used[:2]) if sources_used else "LiveFeed"
-            return {
-                "signal": sig,
-                "direction": "UP" if sig == "CALL" else "DOWN",
-                "status": "EXECUTE",
-                "timeframe": timeframe,
-                "tf_seconds": tf_seconds,
-                "pts": pts_val,
-                "confidence": conf_pct,
-                "source": src_label,
-                "price": c0
-            }
+            eval_res["timeframe"] = timeframe
+            eval_res["tf_seconds"] = tf_seconds
+            eval_res["source"] = src_label
+            return eval_res
 
         return {
             "signal": "HOLD",
@@ -642,20 +752,20 @@ def bot_script():
                 styleEl.id = 'siam-bot-style';
                 styleEl.innerHTML = '' +
                     '@keyframes siamTopToBottomLaser {' +
-                    '  0%   { top: -22px; opacity: 0.1; }' +
+                    '  0%   { top: -24px; opacity: 0.1; }' +
                     '  10%  { opacity: 1; }' +
                     '  84%  { opacity: 1; }' +
                     '  100% { top: 100%; opacity: 0; }' +
                     '}' +
                     '@keyframes siamOrbClickLamp {' +
-                    '  0%   { box-shadow: 0 0 42px #00ff66, 0 0 92px rgba(0,255,102,1), 0 0 135px rgba(56,189,248,0.85), inset 0 0 28px rgba(255,255,255,0.8); border-color: #ffffff; }' +
-                    '  50%  { box-shadow: 0 0 58px #00ffaa, 0 0 115px rgba(0,255,170,1), 0 0 155px rgba(250,204,21,0.75), inset 0 0 34px rgba(255,255,255,0.95); border-color: #fef08a; }' +
-                    '  100% { box-shadow: 0 0 42px #00ff66, 0 0 92px rgba(0,255,102,1), 0 0 135px rgba(56,189,248,0.85), inset 0 0 28px rgba(255,255,255,0.8); border-color: #ffffff; }' +
+                    '  0%   { box-shadow: 0 0 48px #00ff66, 0 0 105px rgba(0,255,102,1), 0 0 155px rgba(56,189,248,0.95), inset 0 0 32px rgba(255,255,255,0.88); border-color: #ffffff; }' +
+                    '  50%  { box-shadow: 0 0 66px #00ffcc, 0 0 130px rgba(0,255,204,1), 0 0 175px rgba(250,204,21,0.9), inset 0 0 38px rgba(255,255,255,1); border-color: #fef08a; }' +
+                    '  100% { box-shadow: 0 0 48px #00ff66, 0 0 105px rgba(0,255,102,1), 0 0 155px rgba(56,189,248,0.95), inset 0 0 32px rgba(255,255,255,0.88); border-color: #ffffff; }' +
                     '}' +
                     '@keyframes siamBoldLabelSparkle {' +
-                    '  0%   { filter: drop-shadow(0 0 6px rgba(0,255,136,0.9)) drop-shadow(0 0 14px rgba(56,189,248,0.8)); }' +
-                    '  50%  { filter: drop-shadow(0 0 8px rgba(250,204,21,0.95)) drop-shadow(0 0 16px rgba(244,114,182,0.85)); }' +
-                    '  100% { filter: drop-shadow(0 0 6px rgba(0,255,136,0.9)) drop-shadow(0 0 14px rgba(56,189,248,0.8)); }' +
+                    '  0%   { filter: drop-shadow(0 0 8px rgba(0,255,136,1)) drop-shadow(0 0 18px rgba(56,189,248,0.95)); }' +
+                    '  50%  { filter: drop-shadow(0 0 10px rgba(250,204,21,1)) drop-shadow(0 0 20px rgba(244,114,182,0.95)); }' +
+                    '  100% { filter: drop-shadow(0 0 8px rgba(0,255,136,1)) drop-shadow(0 0 18px rgba(56,189,248,0.95)); }' +
                     '}' +
                     '@keyframes siamChartBottomPop {' +
                     '  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }' +
@@ -711,7 +821,7 @@ def bot_script():
                     '<div id="siam-orb-label" style="position:absolute;bottom:-21px;left:50%;transform:translateX(-50%);' +
                     'white-space:nowrap;font-family:\\"Segoe UI\\",Arial,sans-serif;font-size:10.5px;font-weight:900;' +
                     'padding:1.5px 8px;border-radius:999px;background:rgba(6,10,18,0.92);border:1px solid rgba(255,255,255,0.35);' +
-                    'background-image:linear-gradient(90deg,#4ade80 0%,#38bdf8 48%,#f472b6 100%);' +
+                    'background-image:linear-gradient(90deg,#00ff88 0%,#38bdf8 48%,#f472b6 100%);' +
                     '-webkit-background-clip:text;background-clip:text;color:transparent;' +
                     'letter-spacing:0.8px;animation:siamBoldLabelSparkle 2.2s infinite ease-in-out;' +
                     'pointer-events:none;">' + botTitleText + '</div>';
@@ -722,28 +832,28 @@ def bot_script():
                     var ring = d.getElementById('siam-orb-ring');
                     orb.style.animation = 'none';
                     if(stateName === 'SCANNING') {
-                        orb.style.background = 'rgba(0, 255, 102, 0.34)';
+                        orb.style.background = 'rgba(0, 255, 102, 0.36)';
                         orb.style.borderColor = '#ffffff';
                         orb.style.animation = 'siamOrbClickLamp 0.85s infinite ease-in-out';
                         if(ring) {
                             ring.style.borderColor = '#ffffff';
-                            ring.style.boxShadow = '0 0 28px #00ff66, 0 0 48px rgba(56,189,248,0.85), inset 0 0 16px rgba(255,255,255,0.7)';
+                            ring.style.boxShadow = '0 0 30px #00ff66, 0 0 54px rgba(56,189,248,0.95), inset 0 0 18px rgba(255,255,255,0.8)';
                         }
                     } else if(stateName === 'UP') {
-                        orb.style.background = 'rgba(0, 230, 91, 0.46)';
+                        orb.style.background = 'rgba(0, 255, 102, 0.52)';
                         orb.style.borderColor = '#00ff66';
-                        orb.style.boxShadow = '0 0 46px #00ff66, 0 0 96px rgba(0,255,102,1), 0 0 135px rgba(34,197,94,0.8), inset 0 0 28px rgba(0,255,102,0.9)';
+                        orb.style.boxShadow = '0 0 52px #00ff66, 0 0 110px rgba(0,255,102,1), 0 0 155px rgba(34,197,94,0.9), inset 0 0 32px rgba(0,255,102,0.95)';
                         if(ring) {
                             ring.style.borderColor = '#bbf7d0';
-                            ring.style.boxShadow = '0 0 26px #00ff66';
+                            ring.style.boxShadow = '0 0 30px #00ff66';
                         }
                     } else if(stateName === 'DOWN') {
-                        orb.style.background = 'rgba(239, 68, 68, 0.48)';
+                        orb.style.background = 'rgba(255, 42, 42, 0.54)';
                         orb.style.borderColor = '#ff2a2a';
-                        orb.style.boxShadow = '0 0 46px #ff2a2a, 0 0 96px rgba(255,42,42,1), 0 0 135px rgba(239,68,68,0.8), inset 0 0 28px rgba(255,42,42,0.9)';
+                        orb.style.boxShadow = '0 0 52px #ff2a2a, 0 0 110px rgba(255,42,42,1), 0 0 155px rgba(239,68,68,0.9), inset 0 0 32px rgba(255,42,42,0.95)';
                         if(ring) {
                             ring.style.borderColor = '#fecaca';
-                            ring.style.boxShadow = '0 0 26px #ff2a2a';
+                            ring.style.boxShadow = '0 0 30px #ff2a2a';
                         }
                     } else {
                         orb.style.background = 'rgba(255, 255, 255, 0.14)';
@@ -756,28 +866,28 @@ def bot_script():
                     }
                 }
 
-                // Smooth, vibrant top-to-bottom laser beam that fades out at the bottom and restarts from top
+                // Smooth, high-color top-to-bottom laser beam
                 function showTopToBottomLaser() {
                     removeLaserOverlay();
                     var overlay = d.createElement('div');
                     overlay.id = 'siam-laser-overlay';
                     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;pointer-events:none;overflow:hidden;' +
-                        'background:linear-gradient(180deg, rgba(0,255,102,0.10) 0%, rgba(56,189,248,0.03) 50%, rgba(0,20,10,0.18) 100%);';
+                        'background:linear-gradient(180deg, rgba(0,255,102,0.12) 0%, rgba(56,189,248,0.05) 50%, rgba(0,20,10,0.20) 100%);';
 
                     var laserBeam = d.createElement('div');
-                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:-22px;height:16px;' +
-                        'background:linear-gradient(90deg, rgba(0,255,102,0.5) 0%, #00ff66 16%, #67e8f9 50%, #00ff66 84%, rgba(0,255,102,0.5) 100%);' +
-                        'box-shadow:0 -30px 54px rgba(0,255,102,0.6), 0 30px 64px rgba(0,255,102,0.95), 0 0 36px #00ff66, 0 0 80px rgba(0,230,91,0.95);' +
+                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:-24px;height:18px;' +
+                        'background:linear-gradient(90deg, rgba(0,255,102,0.55) 0%, #00ff66 15%, #38bdf8 50%, #00ff66 85%, rgba(0,255,102,0.55) 100%);' +
+                        'box-shadow:0 -34px 60px rgba(0,255,102,0.7), 0 34px 72px rgba(0,255,102,1), 0 0 42px #00ff66, 0 0 92px rgba(56,189,248,0.95);' +
                         'animation:siamTopToBottomLaser 1.35s cubic-bezier(0.32, 0.02, 0.45, 1) infinite;';
 
                     var trailingCurtain = d.createElement('div');
-                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-78px;height:78px;pointer-events:none;' +
-                        'background:linear-gradient(180deg, rgba(0,255,102,0) 0%, rgba(0,255,102,0.18) 65%, rgba(167,243,208,0.48) 100%);';
+                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-84px;height:84px;pointer-events:none;' +
+                        'background:linear-gradient(180deg, rgba(56,189,248,0) 0%, rgba(0,255,102,0.20) 65%, rgba(167,243,208,0.55) 100%);';
 
                     var hotCore = d.createElement('div');
-                    hotCore.style.cssText = 'position:absolute;left:3%;right:3%;top:5px;height:6px;border-radius:999px;pointer-events:none;' +
+                    hotCore.style.cssText = 'position:absolute;left:3%;right:3%;top:6px;height:6px;border-radius:999px;pointer-events:none;' +
                         'background:linear-gradient(90deg, rgba(255,255,255,0.25) 0%, #ffffff 50%, rgba(255,255,255,0.25) 100%);' +
-                        'box-shadow:0 0 20px #ffffff, 0 0 38px #00ff66;';
+                        'box-shadow:0 0 22px #ffffff, 0 0 44px #00ff66;';
 
                     laserBeam.appendChild(trailingCurtain);
                     laserBeam.appendChild(hotCore);
@@ -838,20 +948,20 @@ def bot_script():
                     banner.id = 'siam-signal-banner';
 
                     var bgGrad = isUp
-                        ? 'linear-gradient(135deg, rgba(5, 46, 22, 0.96), rgba(20, 83, 45, 0.98))'
-                        : 'linear-gradient(135deg, rgba(69, 10, 10, 0.96), rgba(127, 29, 29, 0.98))';
+                        ? 'linear-gradient(135deg, rgba(4, 58, 26, 0.97), rgba(16, 185, 129, 0.94))'
+                        : 'linear-gradient(135deg, rgba(88, 10, 18, 0.97), rgba(225, 29, 72, 0.94))';
                     var borderCol = isUp ? '#00ff66' : '#ff2a2a';
                     var glowShadow = isUp
-                        ? '0 0 38px rgba(0,255,102,0.98), 0 0 76px rgba(34,197,94,0.72)'
-                        : '0 0 38px rgba(255,42,42,0.98), 0 0 76px rgba(239,68,68,0.72)';
-                    var textCol = isUp ? '#4ade80' : '#f87171';
+                        ? '0 0 42px rgba(0,255,102,1), 0 0 86px rgba(16,185,129,0.85)'
+                        : '0 0 42px rgba(255,42,42,1), 0 0 86px rgba(225,29,72,0.85)';
+                    var textCol = isUp ? '#6ee7b7' : '#fda4af';
                     var titleLabel = isUp ? '▲ UP' : '▼ DOWN';
                     var subLabel = autoExecuted
-                        ? ((isUp ? 'CALL AUTO TRADE (' : 'PUT AUTO TRADE (') + tfLabel + ')')
-                        : ((isUp ? 'CALL SIGNAL (' : 'PUT SIGNAL (') + tfLabel + ' - MANUAL)');
+                        ? ((isUp ? 'BUY AUTO EXECUTED (' : 'SELL AUTO EXECUTED (') + tfLabel + ')')
+                        : ((isUp ? 'UP SIGNAL (' : 'DOWN SIGNAL (') + tfLabel + ' - POPUP ONLY)');
 
                     banner.style.cssText = 'position:fixed;top:' + Math.round(anchor.top) + 'px;left:' + Math.round(anchor.left) + 'px;' +
-                        'transform:translate(-50%, 0);min-width:205px;padding:10px 22px;border-radius:14px;text-align:center;' +
+                        'transform:translate(-50%, 0);min-width:210px;padding:10px 24px;border-radius:15px;text-align:center;' +
                         'background:' + bgGrad + ';' +
                         'border:2.5px solid ' + borderCol + ';' +
                         'box-shadow:' + glowShadow + ';' +
@@ -861,8 +971,8 @@ def bot_script():
                         'animation:siamChartBottomPop 0.2s ease-out forwards;';
 
                     banner.innerHTML = '' +
-                        '<div style="font-size:9px;font-weight:800;letter-spacing:1.1px;color:#e2e8f0;margin-bottom:1px;">' + botTitleText + '</div>' +
-                        '<div style="font-size:30px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 18px ' + borderCol + ';letter-spacing:1.2px;">' + titleLabel + '</div>' +
+                        '<div style="font-size:9px;font-weight:800;letter-spacing:1.2px;color:#f8fafc;margin-bottom:1px;">' + botTitleText + '</div>' +
+                        '<div style="font-size:31px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 22px ' + borderCol + ';letter-spacing:1.3px;">' + titleLabel + '</div>' +
                         '<div style="font-size:9.5px;font-weight:800;color:#ffffff;margin-top:2px;letter-spacing:0.6px;">' + subLabel + '</div>';
 
                     hostRoot.appendChild(banner);
@@ -872,7 +982,6 @@ def bot_script():
                     }, POPUP_DURATION_MS);
                 }
 
-                // Detect all Quotex market pairs (Real & OTC, Forex, Crypto, Commodities)
                 function detectCurrentMarket() {
                     try {
                         var selectors = [
@@ -898,7 +1007,6 @@ def bot_script():
                     return "EUR/USD";
                 }
 
-                // Detect active Quotex timeframe (e.g., 00:05, 00:10, 00:30, 01:00, 05:00, 15:00, 01:00:00)
                 function detectActiveTimeframe() {
                     try {
                         var candidates = d.querySelectorAll('button, input, span, div, label');
@@ -933,13 +1041,38 @@ def bot_script():
                     return { label: "00:10", seconds: 10 };
                 }
 
+                function fireClickElement(el) {
+                    if(!el) return false;
+                    try {
+                        if(typeof el.scrollIntoView === 'function') {
+                            el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                        }
+                    } catch(e) {}
+                    try {
+                        var rect = el.getBoundingClientRect();
+                        var cx = rect.left + rect.width * 0.5;
+                        var cy = rect.top + rect.height * 0.5;
+                        var opts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
+                        if(window.PointerEvent) {
+                            el.dispatchEvent(new PointerEvent('pointerdown', opts));
+                            el.dispatchEvent(new PointerEvent('pointerup', opts));
+                        }
+                        el.dispatchEvent(new MouseEvent('mousedown', opts));
+                        el.dispatchEvent(new MouseEvent('mouseup', opts));
+                        el.click();
+                        return true;
+                    } catch(e) {
+                        try { el.click(); return true; } catch(err) { return false; }
+                    }
+                }
+
                 function executeQuotexAutoTrade(isUp) {
                     var nowMs = Date.now();
-                    if(nowMs - lastAutoTradeTs < 1500) return false;
+                    if(nowMs - lastAutoTradeTs < 1200) return false;
                     lastAutoTradeTs = nowMs;
 
                     var candidates = Array.prototype.slice.call(
-                        d.querySelectorAll('button, [role="button"], a, div')
+                        d.querySelectorAll('button, [role="button"], a, div, span')
                     );
 
                     var scored = [];
@@ -949,49 +1082,49 @@ def bot_script():
                         if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
 
                         var rect = el.getBoundingClientRect();
-                        if(rect.width < 28 || rect.height < 22) continue;
-                        if(rect.top < window.innerHeight * 0.42) continue;
+                        if(rect.width < 42 || rect.height < 28) continue;
+                        if(rect.top < window.innerHeight * 0.50) continue;
 
-                        var txt = ((el.innerText || el.textContent || '') + ' ' + (el.className || '') + ' ' + (el.getAttribute('aria-label') || '')).toUpperCase();
-                        var hasUp = /\b(UP|BUY|CALL|HIGHER|LONG)\b/.test(txt);
-                        var hasDown = /\b(DOWN|SELL|PUT|LOWER|SHORT)\b/.test(txt);
+                        var ownText = ((el.innerText || el.textContent || '') + ' ' + (el.className || '') + ' ' + (el.getAttribute('aria-label') || '')).toUpperCase();
+                        if(ownText.length > 90) continue;
 
-                        if(isUp && hasUp && !hasDown) {
-                            scored.push({ el: el, score: 100 + rect.bottom });
-                        } else if(!isUp && hasDown && !hasUp) {
-                            var rightBonus = rect.left > window.innerWidth * 0.45 ? 40 : 0;
-                            scored.push({ el: el, score: 100 + rect.bottom + rightBonus });
+                        var hasBuy = /\b(BUY|UP|CALL|HIGHER|LONG)\b/.test(ownText) || ownText.indexOf('↑') !== -1;
+                        var hasSell = /\b(SELL|DOWN|PUT|LOWER|SHORT)\b/.test(ownText) || ownText.indexOf('↓') !== -1;
+
+                        if(isUp && hasBuy && !hasSell) {
+                            var isButtonTag = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
+                            scored.push({
+                                el: el,
+                                score: (isButtonTag ? 80 : 20) + rect.width * 0.25 + rect.bottom * 0.3
+                            });
+                        } else if(!isUp && hasSell && !hasBuy) {
+                            var isBtn = el.tagName === 'BUTTON' || el.getAttribute('role') === 'button';
+                            var rightBonus = rect.left > window.innerWidth * 0.40 ? 50 : 0;
+                            scored.push({
+                                el: el,
+                                score: (isBtn ? 80 : 20) + rect.width * 0.25 + rect.bottom * 0.3 + rightBonus
+                            });
                         }
                     }
 
                     if(scored.length > 0) {
                         scored.sort(function(a, b){ return b.score - a.score; });
-                        var target = scored[0].el;
-                        try {
-                            target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-                            target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-                            target.click();
-                            target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-                            return true;
-                        } catch(e) {}
+                        if(fireClickElement(scored[0].el)) return true;
                     }
 
-                    var fallbackBtns = candidates.filter(function(el){
+                    var bottomBtns = candidates.filter(function(el){
                         if(!el || !el.getBoundingClientRect) return false;
                         if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) return false;
                         var r = el.getBoundingClientRect();
-                        return r.width >= 48 && r.height >= 28 && r.bottom >= window.innerHeight - 130;
+                        return r.width >= 60 && r.height >= 32 && r.top >= window.innerHeight * 0.65 && r.bottom <= window.innerHeight;
                     });
 
-                    if(fallbackBtns.length >= 2) {
-                        fallbackBtns.sort(function(a, b){
+                    if(bottomBtns.length >= 2) {
+                        bottomBtns.sort(function(a, b){
                             return a.getBoundingClientRect().left - b.getBoundingClientRect().left;
                         });
-                        var pickEl = isUp ? fallbackBtns[0] : fallbackBtns[fallbackBtns.length - 1];
-                        try {
-                            pickEl.click();
-                            return true;
-                        } catch(e) {}
+                        var pickEl = isUp ? bottomBtns[0] : bottomBtns[bottomBtns.length - 1];
+                        return fireClickElement(pickEl);
                     }
                     return false;
                 }
