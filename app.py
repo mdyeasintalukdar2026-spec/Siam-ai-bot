@@ -143,8 +143,6 @@ def add_cors_headers(response, is_js: bool = False):
 class LiveMarketCandleEngine:
     _news_cache = {"ts": 0.0, "events": []}
     _price_history = {}
-    _last_dir_by_key = {}
-    _streak_by_key = {}
 
     @classmethod
     def _record_and_get_history(cls, symbol: str, price: float) -> list:
@@ -244,9 +242,9 @@ class LiveMarketCandleEngine:
             elif delta < 0 and prev_delta < 0:
                 score -= 0.85
             elif delta > 0 and prev_delta < 0:
-                score += 0.75
+                score += 0.65
             elif delta < 0 and prev_delta > 0:
-                score -= 0.75
+                score -= 0.65
 
         if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
             indicators += 1
@@ -256,9 +254,9 @@ class LiveMarketCandleEngine:
             indicators += 1
             pos_ratio = (c_now - lo) / rng
             if pos_ratio >= 0.85:
-                score -= 1.45
+                score -= 1.35
             elif pos_ratio <= 0.15:
-                score += 1.45
+                score += 1.35
             elif pos_ratio > 0.55:
                 score += 0.7
             elif pos_ratio < 0.45:
@@ -267,9 +265,9 @@ class LiveMarketCandleEngine:
         if rsi is not None:
             indicators += 1
             if rsi >= 72:
-                score -= 1.8
+                score -= 1.75
             elif rsi <= 28:
-                score += 1.8
+                score += 1.75
             elif rsi > 54:
                 score += 0.75
             elif rsi < 46:
@@ -283,7 +281,6 @@ class LiveMarketCandleEngine:
         series_list: list,
         pip_factor: float,
         tf_seconds: int,
-        market_tf_key: str = "EURUSD_10S",
         is_otc: bool = False
     ) -> dict:
         primary_closes = series_list[0]["closes"]
@@ -303,32 +300,15 @@ class LiveMarketCandleEngine:
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
 
-        # If exact bias is 0, inspect multi-bar slope or alternate cleanly per market+timeframe
+        # Pure live price-action resolution without forced UP-DOWN alternating
         if abs(avg_bias) < 1e-9:
-            if len(primary_closes) >= 2 and primary_closes[-1] != primary_closes[0]:
-                avg_bias = 0.8 if primary_closes[-1] > primary_closes[0] else -0.8
+            net_move = primary_closes[-1] - primary_closes[0]
+            if abs(net_move) > 0:
+                avg_bias = 0.75 if net_move > 0 else -0.75
             else:
-                prev_sig = cls._last_dir_by_key.get(market_tf_key)
-                avg_bias = -0.8 if prev_sig == "CALL" else 0.8
+                avg_bias = 0.75
 
         signal = "CALL" if avg_bias > 0 else "PUT"
-
-        # Strictly cap repeated single-direction streak on same market+timeframe so it never locks one-way
-        prev_sig = cls._last_dir_by_key.get(market_tf_key)
-        prev_streak = cls._streak_by_key.get(market_tf_key, 0)
-
-        if prev_sig == signal:
-            new_streak = prev_streak + 1
-        else:
-            new_streak = 1
-
-        if new_streak >= 2:
-            signal = "PUT" if signal == "CALL" else "CALL"
-            avg_bias = -avg_bias
-            new_streak = 1
-
-        cls._last_dir_by_key[market_tf_key] = signal
-        cls._streak_by_key[market_tf_key] = new_streak
 
         live_pips = abs(delta) * pip_factor
         rsi_factor = abs((rsi - 50.0) * 0.22) if rsi is not None else 2.5
@@ -590,7 +570,6 @@ class LiveMarketCandleEngine:
         clean_sym, formatted_sym, is_otc = cls._normalize_symbol(raw_market)
         sym_key = f"{clean_sym}_{'OTC' if is_otc else 'REAL'}"
         tf_seconds = cls._tf_to_seconds(timeframe)
-        market_tf_key = f"{sym_key}_{tf_seconds}S"
         td_interval = cls._map_twelvedata_interval(tf_seconds)
         bn_interval = cls._map_binance_interval(tf_seconds)
         pip_factor = 100.0 if ("JPY" in clean_sym or "XAU" in clean_sym or "BTC" in clean_sym) else 100000.0
@@ -622,13 +601,9 @@ class LiveMarketCandleEngine:
                     sources_used.append(spot_src)
 
         if not gathered_series:
-            prev_sig = cls._last_dir_by_key.get(market_tf_key)
-            fallback_sig = "PUT" if prev_sig == "CALL" else "CALL"
-            cls._last_dir_by_key[market_tf_key] = fallback_sig
-            cls._streak_by_key[market_tf_key] = 1
             return {
-                "signal": fallback_sig,
-                "direction": "UP" if fallback_sig == "CALL" else "DOWN",
+                "signal": "CALL",
+                "direction": "UP",
                 "status": "EXECUTE",
                 "hold_level": "NONE",
                 "market_type": "OTC" if is_otc else "REAL",
@@ -644,7 +619,6 @@ class LiveMarketCandleEngine:
             gathered_series,
             pip_factor,
             tf_seconds,
-            market_tf_key=market_tf_key,
             is_otc=is_otc
         )
         src_label = "/".join(sources_used[:2]) if sources_used else "LiveFeed"
@@ -1274,7 +1248,7 @@ def bot_script():
                             isScanning = false;
                             scanInFlight = false;
                             removeLaserOverlay();
-                            var fallbackUp = ((tfInfo.seconds % 2) === 0);
+                            var fallbackUp = true;
                             var shouldAutoTrade = (tfInfo.seconds >= AUTO_TRADE_MIN_SECONDS && tfInfo.seconds <= AUTO_TRADE_MAX_SECONDS);
                             var didTrade = false;
                             setOrbState(fallbackUp ? 'UP' : 'DOWN');
