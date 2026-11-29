@@ -555,7 +555,7 @@ def ping():
 def health():
     res = jsonify({
         "status": "ONLINE",
-        "server": "https://ra-ai-bot.onrender.com",
+        "server": "https://siam-ai-bot-0l7h.onrender.com",
         "knowledge": KNOWLEDGE_REGISTRY,
         "active_api_endpoints_loaded": len(API_REGISTRY)
     })
@@ -615,7 +615,7 @@ def bot_script():
 
     js = """
     (function(){
-        var renderServerUrl = "https://ra-ai-bot.onrender.com";
+        var renderServerUrl = "https://siam-ai-bot-0l7h.onrender.com";
         var botAvatarUrl = "https://i.postimg.cc/Fz3xjQGZ/file-000000001cc082119080b22d35ecbaaa.png";
         var communityAvatarUrl = "https://i.postimg.cc/k5NBY37k/file-0000000016a482119619e0cb99151c28.png";
         var telegramChannelUrl = "https://t.me/+x1QYA_1-sSs0NTk1";
