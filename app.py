@@ -123,7 +123,7 @@ BOT_ACCESS_PASSWORD = os.environ.get("BOT_PASSWORD", "siamtrader").lower()
 
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "SIAM-AI-BOT-Backend/21.0",
+    "User-Agent": "SIAM-AI-BOT-Backend/22.0",
     "Accept": "application/json"
 })
 if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
@@ -318,7 +318,7 @@ class LiveMarketCandleEngine:
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
 
-        # Strict threshold so weak, noisy, or sideways markets stay HOLD
+        # Avoid fixed or weak/random signals when live market edge is unclear
         min_conviction = 1.05 if tf_seconds <= 50 else 1.15
         if total_indicators < 3 or abs(avg_bias) < min_conviction:
             return {
@@ -743,19 +743,25 @@ def bot_script():
                 var styleEl = d.createElement('style');
                 styleEl.id = 'siam-bot-style';
                 styleEl.innerHTML = '' +
-                    '@keyframes siamTopToBottomLaser {' +
-                    '  0%   { top: -22px; opacity: 0.15; }' +
+                    '@keyframes siamColorLaserSweep {' +
+                    '  0%   { transform: translate3d(0, -32px, 0); opacity: 0.15; filter: hue-rotate(0deg); }' +
                     '  12%  { opacity: 1; }' +
+                    '  50%  { filter: hue-rotate(95deg); }' +
                     '  86%  { opacity: 1; }' +
-                    '  100% { top: 100%; opacity: 0; }' +
+                    '  100% { transform: translate3d(0, calc(100vh + 40px), 0); opacity: 0; filter: hue-rotate(190deg); }' +
                     '}' +
-                    '@keyframes siamOrbClickLamp {' +
-                    '  0%   { box-shadow: 0 0 56px #00ff66, 0 0 120px rgba(0,255,102,1), 0 0 175px rgba(56,189,248,1), inset 0 0 36px rgba(255,255,255,0.92); border-color: #ffffff; }' +
-                    '  50%  { box-shadow: 0 0 74px #00ffcc, 0 0 145px rgba(250,204,21,1), 0 0 190px rgba(244,114,182,0.95), inset 0 0 42px rgba(255,255,255,1); border-color: #fef08a; }' +
-                    '  100% { box-shadow: 0 0 56px #00ff66, 0 0 120px rgba(0,255,102,1), 0 0 175px rgba(56,189,248,1), inset 0 0 36px rgba(255,255,255,0.92); border-color: #ffffff; }' +
+                    '@keyframes siamColorOrbPulse {' +
+                    '  0%   { box-shadow: 0 0 48px #00ff66, 0 0 105px rgba(0,255,102,1), 0 0 155px rgba(56,189,248,0.95), inset 0 0 32px rgba(255,255,255,0.88); border-color: #ffffff; }' +
+                    '  50%  { box-shadow: 0 0 64px #38bdf8, 0 0 125px rgba(244,114,182,0.95), 0 0 170px rgba(0,255,136,0.9), inset 0 0 36px rgba(255,255,255,0.95); border-color: #e0f2fe; }' +
+                    '  100% { box-shadow: 0 0 48px #00ff66, 0 0 105px rgba(0,255,102,1), 0 0 155px rgba(56,189,248,0.95), inset 0 0 32px rgba(255,255,255,0.88); border-color: #ffffff; }' +
+                    '}' +
+                    '@keyframes siamLabelColorGlow {' +
+                    '  0%   { filter: drop-shadow(0 0 8px rgba(0,255,136,0.95)) drop-shadow(0 0 16px rgba(56,189,248,0.9)); }' +
+                    '  50%  { filter: drop-shadow(0 0 10px rgba(56,189,248,1)) drop-shadow(0 0 18px rgba(244,114,182,0.95)); }' +
+                    '  100% { filter: drop-shadow(0 0 8px rgba(0,255,136,0.95)) drop-shadow(0 0 16px rgba(56,189,248,0.9)); }' +
                     '}' +
                     '@keyframes siamChartBottomPop {' +
-                    '  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.9); }' +
+                    '  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }' +
                     '  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }' +
                     '}';
                 (d.head || hostRoot).appendChild(styleEl);
@@ -787,115 +793,96 @@ def bot_script():
                     } catch(e) {}
                 }
 
-                // Floating Glass Orb Button with High-Contrast Clear Label
+                // Floating Glass Orb Button (Previous Color Palette + Clear Label)
                 var orb = d.createElement('div');
                 orb.id = 'siam-ai-bot-orb';
                 orb.dataset.key = botAccessKey;
                 orb.style.cssText = 'position:fixed;top:30%;left:24%;width:92px;height:92px;border-radius:50%;' +
-                    'background:rgba(255, 255, 255, 0.16);' +
+                    'background:rgba(255, 255, 255, 0.14);' +
                     'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
-                    'border:2.5px solid rgba(255, 255, 255, 0.8);' +
-                    'box-shadow:0 8px 34px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(255, 255, 255, 0.42);' +
+                    'border:2.5px solid rgba(255, 255, 255, 0.72);' +
+                    'box-shadow:0 8px 32px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(255, 255, 255, 0.38);' +
                     'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
-                    'z-index:2147483647;cursor:grab;user-select:none;touch-action:none;' +
+                    'z-index:2147483647;cursor:grab;user-select:none;touch-action:none;will-change:transform;' +
                     'transition:border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;';
 
                 orb.innerHTML = '' +
                     '<div id="siam-orb-ring" style="width:74px;height:74px;border-radius:50%;padding:2.5px;' +
-                    'background:rgba(255,255,255,0.24);border:1.5px solid rgba(255,255,255,0.85);' +
+                    'background:rgba(255,255,255,0.22);border:1.5px solid rgba(255,255,255,0.8);' +
                     'display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;">' +
                     '  <img src="' + botAvatarUrl + '" alt="SIAM AI BOT" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />' +
                     '</div>' +
                     '<div id="siam-orb-label" style="position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);' +
                     'white-space:nowrap;font-family:\\"Segoe UI\\",Arial,sans-serif;font-size:11px;font-weight:900;' +
-                    'padding:2px 9px;border-radius:999px;background:#050811;border:1.5px solid #38bdf8;' +
-                    'color:#ffffff;text-shadow:0 0 8px #00ff88, 0 0 14px #38bdf8;' +
-                    'box-shadow:0 4px 16px rgba(0,0,0,0.85), 0 0 14px rgba(0,255,136,0.55);' +
-                    'letter-spacing:0.9px;pointer-events:none;">' + botTitleText + '</div>';
+                    'padding:2px 9px;border-radius:999px;background:rgba(6,10,18,0.95);border:1.5px solid rgba(56,189,248,0.75);' +
+                    'background-image:linear-gradient(90deg,#00ff88 0%,#38bdf8 50%,#f472b6 100%);' +
+                    '-webkit-background-clip:text;background-clip:text;color:transparent;' +
+                    'box-shadow:0 4px 16px rgba(0,0,0,0.8);' +
+                    'letter-spacing:0.85px;animation:siamLabelColorGlow 2.2s infinite ease-in-out;' +
+                    'pointer-events:none;">' + botTitleText + '</div>';
 
                 hostRoot.appendChild(orb);
 
                 function setOrbState(stateName) {
                     var ring = d.getElementById('siam-orb-ring');
-                    var label = d.getElementById('siam-orb-label');
                     orb.style.animation = 'none';
                     if(stateName === 'SCANNING') {
-                        orb.style.background = 'rgba(0, 255, 102, 0.42)';
+                        orb.style.background = 'rgba(0, 255, 102, 0.36)';
                         orb.style.borderColor = '#ffffff';
-                        orb.style.animation = 'siamOrbClickLamp 0.75s infinite ease-in-out';
+                        orb.style.animation = 'siamColorOrbPulse 1.1s infinite ease-in-out';
                         if(ring) {
                             ring.style.borderColor = '#ffffff';
-                            ring.style.boxShadow = '0 0 34px #00ff66, 0 0 64px rgba(56,189,248,1), inset 0 0 20px rgba(255,255,255,0.85)';
-                        }
-                        if(label) {
-                            label.style.borderColor = '#00ff66';
-                            label.style.color = '#ffffff';
-                            label.style.textShadow = '0 0 10px #00ff66, 0 0 18px #38bdf8';
+                            ring.style.boxShadow = '0 0 30px #00ff66, 0 0 54px rgba(56,189,248,0.95), inset 0 0 18px rgba(255,255,255,0.8)';
                         }
                     } else if(stateName === 'UP') {
-                        orb.style.background = 'rgba(0, 255, 102, 0.58)';
+                        orb.style.background = 'rgba(0, 255, 102, 0.52)';
                         orb.style.borderColor = '#00ff66';
-                        orb.style.boxShadow = '0 0 58px #00ff66, 0 0 120px rgba(0,255,102,1), 0 0 165px rgba(56,189,248,0.95), inset 0 0 34px rgba(0,255,102,0.95)';
+                        orb.style.boxShadow = '0 0 52px #00ff66, 0 0 110px rgba(0,255,102,1), 0 0 155px rgba(34,197,94,0.9), inset 0 0 32px rgba(0,255,102,0.95)';
                         if(ring) {
-                            ring.style.borderColor = '#ffffff';
-                            ring.style.boxShadow = '0 0 34px #00ff66';
-                        }
-                        if(label) {
-                            label.style.borderColor = '#00ff66';
-                            label.style.color = '#a7f3d0';
-                            label.style.textShadow = '0 0 12px #00ff66';
+                            ring.style.borderColor = '#bbf7d0';
+                            ring.style.boxShadow = '0 0 30px #00ff66';
                         }
                     } else if(stateName === 'DOWN') {
-                        orb.style.background = 'rgba(255, 42, 42, 0.60)';
+                        orb.style.background = 'rgba(255, 42, 42, 0.54)';
                         orb.style.borderColor = '#ff2a2a';
-                        orb.style.boxShadow = '0 0 58px #ff2a2a, 0 0 120px rgba(255,42,42,1), 0 0 165px rgba(244,114,182,0.95), inset 0 0 34px rgba(255,42,42,0.95)';
+                        orb.style.boxShadow = '0 0 52px #ff2a2a, 0 0 110px rgba(255,42,42,1), 0 0 155px rgba(239,68,68,0.9), inset 0 0 32px rgba(255,42,42,0.95)';
                         if(ring) {
-                            ring.style.borderColor = '#ffffff';
-                            ring.style.boxShadow = '0 0 34px #ff2a2a';
-                        }
-                        if(label) {
-                            label.style.borderColor = '#ff2a2a';
-                            label.style.color = '#fecaca';
-                            label.style.textShadow = '0 0 12px #ff2a2a';
+                            ring.style.borderColor = '#fecaca';
+                            ring.style.boxShadow = '0 0 30px #ff2a2a';
                         }
                     } else {
-                        orb.style.background = 'rgba(255, 255, 255, 0.16)';
-                        orb.style.borderColor = 'rgba(255, 255, 255, 0.8)';
-                        orb.style.boxShadow = '0 8px 34px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(255, 255, 255, 0.42)';
+                        orb.style.background = 'rgba(255, 255, 255, 0.14)';
+                        orb.style.borderColor = 'rgba(255, 255, 255, 0.72)';
+                        orb.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(255, 255, 255, 0.38)';
                         if(ring) {
-                            ring.style.borderColor = 'rgba(255, 255, 255, 0.85)';
+                            ring.style.borderColor = 'rgba(255, 255, 255, 0.8)';
                             ring.style.boxShadow = 'none';
-                        }
-                        if(label) {
-                            label.style.borderColor = '#38bdf8';
-                            label.style.color = '#ffffff';
-                            label.style.textShadow = '0 0 8px #00ff88, 0 0 14px #38bdf8';
                         }
                     }
                 }
 
-                // High-color smooth top-to-bottom laser beam
-                function showTopToBottomLaser() {
+                // Color-combination smooth animated top-to-bottom laser scanner
+                function showColorLaserScan() {
                     removeLaserOverlay();
                     var overlay = d.createElement('div');
                     overlay.id = 'siam-laser-overlay';
                     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;pointer-events:none;overflow:hidden;' +
-                        'background:linear-gradient(180deg, rgba(0,255,102,0.14) 0%, rgba(56,189,248,0.08) 50%, rgba(244,114,182,0.10) 100%);';
+                        'background:linear-gradient(180deg, rgba(0,255,136,0.12) 0%, rgba(56,189,248,0.08) 52%, rgba(244,114,182,0.12) 100%);';
 
                     var laserBeam = d.createElement('div');
-                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:-22px;height:20px;' +
-                        'background:linear-gradient(90deg, #00ff66 0%, #38bdf8 35%, #f472b6 68%, #00ff66 100%);' +
-                        'box-shadow:0 -38px 66px rgba(56,189,248,0.85), 0 38px 78px rgba(0,255,102,1), 0 0 48px #00ff66, 0 0 102px rgba(56,189,248,1);' +
-                        'animation:siamTopToBottomLaser 1.2s linear infinite;';
+                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:0;height:18px;will-change:transform,opacity,filter;' +
+                        'background:linear-gradient(90deg, #00ff66 0%, #38bdf8 38%, #f472b6 72%, #00ff66 100%);' +
+                        'box-shadow:0 -34px 62px rgba(56,189,248,0.85), 0 34px 74px rgba(0,255,102,1), 0 0 44px #00ff66, 0 0 94px rgba(244,114,182,0.85);' +
+                        'animation:siamColorLaserSweep 1.35s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;';
 
                     var trailingCurtain = d.createElement('div');
-                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-88px;height:88px;pointer-events:none;' +
-                        'background:linear-gradient(180deg, rgba(244,114,182,0) 0%, rgba(56,189,248,0.24) 55%, rgba(0,255,102,0.58) 100%);';
+                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-84px;height:84px;pointer-events:none;' +
+                        'background:linear-gradient(180deg, rgba(244,114,182,0) 0%, rgba(56,189,248,0.20) 58%, rgba(0,255,102,0.52) 100%);';
 
                     var hotCore = d.createElement('div');
-                    hotCore.style.cssText = 'position:absolute;left:2%;right:2%;top:7px;height:6px;border-radius:999px;pointer-events:none;' +
-                        'background:linear-gradient(90deg, #fef08a 0%, #ffffff 50%, #fef08a 100%);' +
-                        'box-shadow:0 0 24px #ffffff, 0 0 48px #00ff66;';
+                    hotCore.style.cssText = 'position:absolute;left:3%;right:3%;top:6px;height:6px;border-radius:999px;pointer-events:none;' +
+                        'background:linear-gradient(90deg, rgba(255,255,255,0.3) 0%, #ffffff 50%, rgba(255,255,255,0.3) 100%);' +
+                        'box-shadow:0 0 22px #ffffff, 0 0 44px #38bdf8;';
 
                     laserBeam.appendChild(trailingCurtain);
                     laserBeam.appendChild(hotCore);
@@ -956,31 +943,31 @@ def bot_script():
                     banner.id = 'siam-signal-banner';
 
                     var bgGrad = isUp
-                        ? 'linear-gradient(135deg, rgba(2, 64, 28, 0.98), rgba(16, 185, 129, 0.96), rgba(6, 182, 212, 0.94))'
-                        : 'linear-gradient(135deg, rgba(96, 8, 20, 0.98), rgba(225, 29, 72, 0.96), rgba(192, 38, 211, 0.94))';
+                        ? 'linear-gradient(135deg, rgba(4, 58, 26, 0.97), rgba(16, 185, 129, 0.94))'
+                        : 'linear-gradient(135deg, rgba(88, 10, 18, 0.97), rgba(225, 29, 72, 0.94))';
                     var borderCol = isUp ? '#00ff66' : '#ff2a2a';
                     var glowShadow = isUp
-                        ? '0 0 48px rgba(0,255,102,1), 0 0 96px rgba(56,189,248,0.9)'
-                        : '0 0 48px rgba(255,42,42,1), 0 0 96px rgba(244,114,182,0.9)';
-                    var textCol = isUp ? '#86efac' : '#fecdd3';
+                        ? '0 0 42px rgba(0,255,102,1), 0 0 86px rgba(16,185,129,0.85)'
+                        : '0 0 42px rgba(255,42,42,1), 0 0 86px rgba(225,29,72,0.85)';
+                    var textCol = isUp ? '#6ee7b7' : '#fda4af';
                     var titleLabel = isUp ? '▲ UP' : '▼ DOWN';
                     var subLabel = autoExecuted
                         ? ((isUp ? 'BUY SINGLE EXECUTED (' : 'SELL SINGLE EXECUTED (') + tfLabel + ')')
                         : ((isUp ? 'UP SIGNAL (' : 'DOWN SIGNAL (') + tfLabel + ' - POPUP ONLY)');
 
                     banner.style.cssText = 'position:fixed;top:' + Math.round(anchor.top) + 'px;left:' + Math.round(anchor.left) + 'px;' +
-                        'transform:translate(-50%, 0);min-width:215px;padding:10px 26px;border-radius:15px;text-align:center;' +
+                        'transform:translate(-50%, 0);min-width:210px;padding:10px 24px;border-radius:15px;text-align:center;' +
                         'background:' + bgGrad + ';' +
                         'border:2.5px solid ' + borderCol + ';' +
                         'box-shadow:' + glowShadow + ';' +
                         'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
                         'z-index:2147483647;pointer-events:none;' +
                         'font-family:"Segoe UI",Arial,sans-serif;' +
-                        'animation:siamChartBottomPop 0.18s ease-out forwards;';
+                        'animation:siamChartBottomPop 0.2s ease-out forwards;';
 
                     banner.innerHTML = '' +
-                        '<div style="font-size:9.5px;font-weight:900;letter-spacing:1.2px;color:#ffffff;margin-bottom:1px;">' + botTitleText + '</div>' +
-                        '<div style="font-size:32px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 24px ' + borderCol + ';letter-spacing:1.3px;">' + titleLabel + '</div>' +
+                        '<div style="font-size:9px;font-weight:800;letter-spacing:1.2px;color:#f8fafc;margin-bottom:1px;">' + botTitleText + '</div>' +
+                        '<div style="font-size:31px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 22px ' + borderCol + ';letter-spacing:1.3px;">' + titleLabel + '</div>' +
                         '<div style="font-size:9.5px;font-weight:800;color:#ffffff;margin-top:2px;letter-spacing:0.6px;">' + subLabel + '</div>';
 
                     hostRoot.appendChild(banner);
@@ -1195,7 +1182,7 @@ def bot_script():
                     if(window.__siamGlowTimeout) clearTimeout(window.__siamGlowTimeout);
 
                     setOrbState('SCANNING');
-                    showTopToBottomLaser();
+                    showColorLaserScan();
                     playBeep(620, 980, 0.14);
 
                     var marketStr = detectCurrentMarket();
