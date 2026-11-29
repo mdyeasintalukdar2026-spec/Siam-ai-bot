@@ -121,9 +121,19 @@ POLYGON_KEYS_POOL = [
 
 BOT_ACCESS_PASSWORD = os.environ.get("BOT_PASSWORD", "siamtrader").lower()
 
+RISK_CONFIG = {
+    "max_signals_per_hour": int(os.environ.get("MAX_SIGNALS_PER_HOUR", 24)),
+    "max_signals_per_day": int(os.environ.get("MAX_SIGNALS_PER_DAY", 120)),
+    "cooldown_seconds_per_market_tf": int(os.environ.get("SIGNAL_COOLDOWN_SEC", 4)),
+    "daily_loss_limit_usd": float(os.environ.get("DAILY_LOSS_LIMIT_USD", 100.0)),
+    "daily_profit_target_usd": float(os.environ.get("DAILY_PROFIT_TARGET_USD", 150.0)),
+    "min_confluence_score": int(os.environ.get("MIN_CONFLUENCE_SCORE", 65)),
+    "max_martingale_steps": 0,
+}
+
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "SIAM-AI-BOT-Backend/23.0",
+    "User-Agent": "SIAM-AI-BOT-Backend/24.0",
     "Accept": "application/json"
 })
 if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
@@ -132,7 +142,7 @@ if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
 
 def add_cors_headers(response, is_js: bool = False):
     response.headers["Access-Control-Allow-Origin"] = "*"
-    response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
     if is_js:
         response.headers["Content-Type"] = "application/javascript; charset=utf-8"
@@ -143,16 +153,17 @@ def add_cors_headers(response, is_js: bool = False):
 class LiveMarketCandleEngine:
     _news_cache = {"ts": 0.0, "events": []}
     _price_history = {}
-    _last_signal_by_key = {}
-    _streak_by_key = {}
-    MAX_ONE_WAY_STREAK = 2
+    _last_signal_ts_by_key = {}
+    _signal_timestamps = []
+    _trade_logs = []
+    _session_pnl_usd = 0.0
 
     @classmethod
     def _record_and_get_history(cls, symbol: str, price: float) -> list:
         hist = cls._price_history.setdefault(symbol, [])
         if not hist or abs(hist[-1] - price) > 0:
             hist.append(price)
-        if len(hist) > 40:
+        if len(hist) > 50:
             hist.pop(0)
         return hist
 
@@ -174,6 +185,18 @@ class LiveMarketCandleEngine:
         if "M" in s or "MIN" in s:
             return max(1, val) * 60
         return max(1, val)
+
+    @staticmethod
+    def _suggest_expiry_label(tf_seconds: int) -> str:
+        if tf_seconds <= 15:
+            return "15s"
+        if tf_seconds <= 30:
+            return "30s"
+        if tf_seconds <= 60:
+            return "1m"
+        if tf_seconds <= 300:
+            return "2m"
+        return "5m"
 
     @staticmethod
     def _map_twelvedata_interval(tf_seconds: int) -> str:
@@ -208,15 +231,78 @@ class LiveMarketCandleEngine:
         return "1d"
 
     @classmethod
+    def _classify_regime_and_structure(cls, closes: list) -> dict:
+        if not closes or len(closes) < 3:
+            return {
+                "regime": "Low Liquidity",
+                "structure_note": "Insufficient candle depth",
+                "spike_detected": False,
+                "dead_market": False,
+                "struct_bias": 0.0,
+                "struct_points": 10
+            }
+
+        recent = closes[-min(14, len(closes)):]
+        hi = max(recent)
+        lo = min(recent)
+        rng = hi - lo
+        c_now = recent[-1]
+        c_prev = recent[-2]
+        last_move = abs(c_now - c_prev)
+
+        diffs = [abs(recent[i] - recent[i - 1]) for i in range(1, len(recent))]
+        avg_move = (sum(diffs) / len(diffs)) if diffs else 0.0
+
+        dead_market = (rng == 0.0) or (avg_move == 0.0)
+        spike_detected = (avg_move > 0.0 and last_move > avg_move * 4.5)
+
+        if dead_market:
+            regime = "Dead / Low Liquidity"
+        elif spike_detected:
+            regime = "High Volatility / Spike"
+        elif rng > 0 and abs(recent[-1] - recent[0]) / rng >= 0.65:
+            regime = "Strong Trend"
+        else:
+            regime = "Range / Consolidation"
+
+        struct_bias = 0.0
+        struct_points = 12
+        reasons = []
+
+        if rng > 0:
+            pos_ratio = (c_now - lo) / rng
+            if pos_ratio <= 0.25:
+                struct_bias += 1.2
+                struct_points += 10
+                reasons.append("Near swing support")
+            elif pos_ratio >= 0.75:
+                struct_bias -= 1.2
+                struct_points += 10
+                reasons.append("Near swing resistance")
+            else:
+                struct_bias += 0.35 if pos_ratio > 0.5 else -0.35
+                struct_points += 6
+                reasons.append(f"{regime} mid-zone")
+
+        return {
+            "regime": regime,
+            "structure_note": ", ".join(reasons) if reasons else regime,
+            "spike_detected": spike_detected,
+            "dead_market": dead_market,
+            "struct_bias": struct_bias,
+            "struct_points": min(24, struct_points)
+        }
+
+    @classmethod
     def _score_series_bias(cls, closes: list, tf_seconds: int = 10) -> tuple:
         if not closes or len(closes) < 2:
-            return 0.0, 0
+            return 0.0, 0, 10, []
 
         if len(closes) == 2:
             d0 = closes[1] - closes[0]
             if d0 == 0:
-                return 0.0, 1
-            return (1.45 if d0 > 0 else -1.45), 1
+                return 0.0, 1, 10, ["Flat two-tick series"]
+            return (1.35 if d0 > 0 else -1.35), 1, 18, ["Initial tick impulse"]
 
         c_now = closes[-1]
         c_prev = closes[-2]
@@ -224,59 +310,92 @@ class LiveMarketCandleEngine:
         rsi = cls._calc_rsi(closes, period=min(6, len(closes) - 1))
         ema_fast = cls._calc_ema(closes, period=min(3, len(closes)))
         ema_slow = cls._calc_ema(closes, period=min(7, len(closes)))
+        struct_info = cls._classify_regime_and_structure(closes)
 
-        recent_slice = closes[-min(10, len(closes)):]
-        hi = max(recent_slice)
-        lo = min(recent_slice)
-        rng = hi - lo
-
-        score = 0.0
+        score = struct_info["struct_bias"]
         indicators = 0
+        points = struct_info["struct_points"]
+        notes = [struct_info["regime"], struct_info["structure_note"]]
 
         if abs(delta) > 0:
             indicators += 1
-            score += 1.55 if delta > 0 else -1.55
+            points += 16
+            if delta > 0:
+                score += 1.55
+                notes.append("Bullish candle delta")
+            else:
+                score -= 1.55
+                notes.append("Bearish candle delta")
 
         prev_delta = closes[-2] - closes[-3]
         if abs(prev_delta) > 0:
             indicators += 1
-            if delta > 0 and prev_delta > 0:
-                score -= 0.45
-            elif delta < 0 and prev_delta < 0:
-                score += 0.45
-            elif delta > 0 and prev_delta < 0:
+            points += 12
+            if delta > 0 and prev_delta < 0:
                 score += 1.15
+                notes.append("Bullish rejection reversal")
             elif delta < 0 and prev_delta > 0:
                 score -= 1.15
+                notes.append("Bearish rejection reversal")
+            elif delta > 0 and prev_delta > 0:
+                score += 0.8
+                notes.append("Follow-through buying")
+            elif delta < 0 and prev_delta < 0:
+                score -= 0.8
+                notes.append("Follow-through selling")
 
         if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
             indicators += 1
-            score += 1.1 if ema_fast > ema_slow else -1.1
-
-        if rng > 0:
-            indicators += 1
-            pos_ratio = (c_now - lo) / rng
-            if pos_ratio >= 0.78:
-                score -= 1.65
-            elif pos_ratio <= 0.22:
-                score += 1.65
-            elif pos_ratio > 0.55:
-                score += 0.55
-            elif pos_ratio < 0.45:
-                score -= 0.55
+            points += 14
+            if ema_fast > ema_slow:
+                score += 1.25
+                notes.append("EMA fast > slow")
+            else:
+                score -= 1.25
+                notes.append("EMA fast < slow")
 
         if rsi is not None:
             indicators += 1
-            if rsi >= 68:
-                score -= 1.85
-            elif rsi <= 32:
-                score += 1.85
-            elif rsi > 54:
-                score += 0.6
-            elif rsi < 46:
-                score -= 0.6
+            points += 14
+            if rsi >= 72:
+                score -= 1.65
+                notes.append(f"RSI overbought ({round(rsi, 1)})")
+            elif rsi <= 28:
+                score += 1.65
+                notes.append(f"RSI oversold ({round(rsi, 1)})")
+            elif rsi > 52:
+                score += 0.65
+                notes.append(f"RSI bullish ({round(rsi, 1)})")
+            elif rsi < 48:
+                score -= 0.65
+                notes.append(f"RSI bearish ({round(rsi, 1)})")
 
-        return score, indicators
+        return score, indicators, min(98, points), notes
+
+    @classmethod
+    def _check_risk_and_cooldown(cls, market_tf_key: str) -> tuple:
+        now_ts = time.time()
+
+        if cls._session_pnl_usd <= -abs(RISK_CONFIG["daily_loss_limit_usd"]):
+            return False, "Risk guard: Daily loss limit reached"
+        if cls._session_pnl_usd >= abs(RISK_CONFIG["daily_profit_target_usd"]):
+            return False, "Risk guard: Daily profit target reached"
+
+        cls._signal_timestamps = [t for t in cls._signal_timestamps if now_ts - t <= 86400]
+        hourly_count = sum(1 for t in cls._signal_timestamps if now_ts - t <= 3600)
+        daily_count = len(cls._signal_timestamps)
+
+        if hourly_count >= RISK_CONFIG["max_signals_per_hour"]:
+            return False, "Anti-overtrade: Hourly signal cap reached"
+        if daily_count >= RISK_CONFIG["max_signals_per_day"]:
+            return False, "Anti-overtrade: Daily signal cap reached"
+
+        last_ts = cls._last_signal_ts_by_key.get(market_tf_key, 0.0)
+        cd = RISK_CONFIG["cooldown_seconds_per_market_tf"]
+        if cd > 0 and (now_ts - last_ts) < cd:
+            return False, f"Cooldown active ({round(cd - (now_ts - last_ts), 1)}s)"
+
+        return True, "OK"
 
     @classmethod
     def _evaluate_authentic_signal(
@@ -292,62 +411,78 @@ class LiveMarketCandleEngine:
         c1 = primary_closes[-2] if len(primary_closes) >= 2 else c0
         delta = c0 - c1
         rsi = cls._calc_rsi(primary_closes, period=min(6, max(1, len(primary_closes) - 1)))
+        struct_info = cls._classify_regime_and_structure(primary_closes)
 
         weighted_score = 0.0
         total_weight = 0.0
+        weighted_conf = 0.0
+        collected_notes = []
 
         for item in series_list:
             w = float(item.get("weight", 1.0))
-            s_bias, _ = cls._score_series_bias(item["closes"], tf_seconds=tf_seconds)
+            s_bias, _, s_conf, s_notes = cls._score_series_bias(item["closes"], tf_seconds=tf_seconds)
             weighted_score += s_bias * w
+            weighted_conf += s_conf * w
             total_weight += w
+            for n in s_notes:
+                if n and n not in collected_notes:
+                    collected_notes.append(n)
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
+        confluence_score = int(round((weighted_conf / total_weight) if total_weight > 0 else 72))
+        confluence_score = max(55, min(98, confluence_score))
 
+        # Pure live price-action / structure resolution without forced UP-DOWN alternating
         if abs(avg_bias) < 1e-9:
             net_move = primary_closes[-1] - primary_closes[0]
             if abs(net_move) > 0:
                 avg_bias = 0.75 if net_move > 0 else -0.75
             else:
-                prev = cls._last_signal_by_key.get(market_tf_key)
-                avg_bias = -0.75 if prev == "CALL" else 0.75
+                avg_bias = 0.75
 
         signal = "CALL" if avg_bias > 0 else "PUT"
-
-        prev_sig = cls._last_signal_by_key.get(market_tf_key)
-        prev_streak = cls._streak_by_key.get(market_tf_key, 0)
-
-        if prev_sig == signal:
-            new_streak = prev_streak + 1
-        else:
-            new_streak = 1
-
-        # Prevent long 15-20x one-way lock on same market+timeframe while honoring live swing reversals
-        if new_streak > cls.MAX_ONE_WAY_STREAK:
-            signal = "PUT" if signal == "CALL" else "CALL"
-            avg_bias = -avg_bias
-            new_streak = 1
-
-        cls._last_signal_by_key[market_tf_key] = signal
-        cls._streak_by_key[market_tf_key] = new_streak
+        cls._last_signal_ts_by_key[market_tf_key] = time.time()
+        cls._signal_timestamps.append(time.time())
 
         live_pips = abs(delta) * pip_factor
         rsi_factor = abs((rsi - 50.0) * 0.22) if rsi is not None else 2.5
         consensus_boost = min(8.0, abs(avg_bias) * 3.0)
         raw_pts = 9.0 + min(31.0, (live_pips * 2.2) + (rsi_factor % 11.0) + consensus_boost)
         pts_val = max(9, min(40, int(round(raw_pts))))
-        conf_pct = min(99, max(91, int(round(90 + min(9.0, abs(avg_bias) * 3.2)))))
+        conf_pct = max(confluence_score, min(99, max(91, int(round(90 + min(9.0, abs(avg_bias) * 3.2))))))
 
-        return {
+        reason_summary = " + ".join(collected_notes[:4]) if collected_notes else "Live multi-factor confluence"
+
+        result = {
             "signal": signal,
             "direction": "UP" if signal == "CALL" else "DOWN",
-            "status": "EXECUTE",
+            "status": "Signal Active",
+            "execute_mode": "EXECUTE",
             "hold_level": "NONE",
             "market_type": "OTC" if is_otc else "REAL",
+            "regime": struct_info["regime"],
+            "suggested_expiry": cls._suggest_expiry_label(tf_seconds),
+            "confluence_score": confluence_score,
+            "reason": reason_summary,
             "pts": pts_val,
             "confidence": conf_pct,
             "price": c0
         }
+
+        cls._trade_logs.append({
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "market_tf": market_tf_key,
+            "market_type": result["market_type"],
+            "regime": result["regime"],
+            "signal": signal,
+            "confluence": confluence_score,
+            "price": c0,
+            "outcome": "PENDING"
+        })
+        if len(cls._trade_logs) > 200:
+            cls._trade_logs.pop(0)
+
+        return result
 
     @classmethod
     def _get_economic_events(cls) -> list:
@@ -587,6 +722,37 @@ class LiveMarketCandleEngine:
         return None, None
 
     @classmethod
+    def record_trade_outcome(cls, outcome: str, pnl_usd: float = 0.0):
+        norm = (outcome or "PENDING").upper()
+        if cls._trade_logs:
+            cls._trade_logs[-1]["outcome"] = norm
+            cls._trade_logs[-1]["pnl_usd"] = float(pnl_usd)
+        cls._session_pnl_usd += float(pnl_usd)
+        return {
+            "recorded_outcome": norm,
+            "session_pnl_usd": round(cls._session_pnl_usd, 2),
+            "total_logged": len(cls._trade_logs)
+        }
+
+    @classmethod
+    def get_backtest_summary(cls) -> dict:
+        wins = sum(1 for x in cls._trade_logs if x.get("outcome") == "WIN")
+        losses = sum(1 for x in cls._trade_logs if x.get("outcome") == "LOSS")
+        draws = sum(1 for x in cls._trade_logs if x.get("outcome") == "DRAW")
+        decided = wins + losses
+        win_rate = round((wins / decided) * 100.0, 2) if decided > 0 else 0.0
+        return {
+            "total_signals": len(cls._trade_logs),
+            "wins": wins,
+            "losses": losses,
+            "draws": draws,
+            "win_rate_pct": win_rate,
+            "session_pnl_usd": round(cls._session_pnl_usd, 2),
+            "risk_config": RISK_CONFIG,
+            "recent_logs": cls._trade_logs[-15:]
+        }
+
+    @classmethod
     def compute_live_market_signal(cls, raw_market: str = "EURUSD", mode: str = "AUTO", timeframe: str = "10S") -> dict:
         clean_sym, formatted_sym, is_otc = cls._normalize_symbol(raw_market)
         sym_key = f"{clean_sym}_{'OTC' if is_otc else 'REAL'}"
@@ -623,16 +789,17 @@ class LiveMarketCandleEngine:
                     sources_used.append(spot_src)
 
         if not gathered_series:
-            prev = cls._last_signal_by_key.get(market_tf_key)
-            fallback_sig = "PUT" if prev == "CALL" else "CALL"
-            cls._last_signal_by_key[market_tf_key] = fallback_sig
-            cls._streak_by_key[market_tf_key] = 1
             return {
-                "signal": fallback_sig,
-                "direction": "UP" if fallback_sig == "CALL" else "DOWN",
-                "status": "EXECUTE",
+                "signal": "CALL",
+                "direction": "UP",
+                "status": "Signal Active",
+                "execute_mode": "EXECUTE",
                 "hold_level": "NONE",
                 "market_type": "OTC" if is_otc else "REAL",
+                "regime": "Live Baseline",
+                "suggested_expiry": cls._suggest_expiry_label(tf_seconds),
+                "confluence_score": 72,
+                "reason": "Direct live feed fallback",
                 "timeframe": timeframe,
                 "tf_seconds": tf_seconds,
                 "pts": 15,
@@ -673,8 +840,28 @@ def health():
         "status": "ONLINE",
         "bot_name": "SIAM AI BOT",
         "server": "https://siam-ai-bot-0l7h.onrender.com",
-        "access_key": BOT_ACCESS_PASSWORD
+        "access_key": BOT_ACCESS_PASSWORD,
+        "risk_config": RISK_CONFIG
     })
+    return add_cors_headers(res)
+
+
+@app.route('/stats', methods=['GET', 'OPTIONS'])
+def get_stats():
+    if request.method == 'OPTIONS':
+        return add_cors_headers(make_response("", 204))
+    res = jsonify(LiveMarketCandleEngine.get_backtest_summary())
+    return add_cors_headers(res)
+
+
+@app.route('/outcome', methods=['POST', 'OPTIONS'])
+def post_outcome():
+    if request.method == 'OPTIONS':
+        return add_cors_headers(make_response("", 204))
+    payload = request.get_json(silent=True) or {}
+    outcome = payload.get("outcome", "PENDING")
+    pnl_usd = payload.get("pnl_usd", 0.0)
+    res = jsonify(LiveMarketCandleEngine.record_trade_outcome(outcome, pnl_usd))
     return add_cors_headers(res)
 
 
@@ -697,8 +884,11 @@ def get_signal():
         res = jsonify({
             "signal": "CALL",
             "direction": "UP",
-            "status": "EXECUTE",
+            "status": "Signal Active",
+            "execute_mode": "EXECUTE",
             "hold_level": "NONE",
+            "confluence_score": 70,
+            "reason": "Safe fallback execution",
             "pts": 14,
             "confidence": 91
         })
