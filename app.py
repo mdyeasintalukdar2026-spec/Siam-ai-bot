@@ -133,7 +133,7 @@ RISK_CONFIG = {
 
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "SIAM-AI-BOT-Backend/25.0",
+    "User-Agent": "SIAM-AI-BOT-Backend/26.0",
     "Accept": "application/json"
 })
 if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
@@ -274,20 +274,19 @@ class LiveMarketCandleEngine:
         if rng > 0:
             pos_ratio = (c_now - lo) / rng
             if pos_ratio <= 0.22:
-                struct_bias += 1.45
+                struct_bias += 1.5
                 struct_points += 12
                 reasons.append("Near swing support")
             elif pos_ratio >= 0.78:
-                struct_bias -= 1.45
+                struct_bias -= 1.5
                 struct_points += 12
                 reasons.append("Near swing resistance")
             else:
-                # In range, lean toward mean reversion if above/below midpoint
-                if pos_ratio > 0.58:
-                    struct_bias -= 0.55
+                if pos_ratio > 0.56:
+                    struct_bias -= 0.65
                     reasons.append("Upper range zone")
-                elif pos_ratio < 0.42:
-                    struct_bias += 0.55
+                elif pos_ratio < 0.44:
+                    struct_bias += 0.65
                     reasons.append("Lower range zone")
                 else:
                     reasons.append(f"{regime} mid-zone")
@@ -341,16 +340,16 @@ class LiveMarketCandleEngine:
             indicators += 1
             points += 12
             if delta > 0 and prev_delta < 0:
-                score += 1.35
+                score += 1.45
                 notes.append("Bullish rejection reversal")
             elif delta < 0 and prev_delta > 0:
-                score -= 1.35
+                score -= 1.45
                 notes.append("Bearish rejection reversal")
             elif delta > 0 and prev_delta > 0:
-                score += 0.75
+                score += 0.7
                 notes.append("Follow-through buying")
             elif delta < 0 and prev_delta < 0:
-                score -= 0.75
+                score -= 0.7
                 notes.append("Follow-through selling")
 
         if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
@@ -366,17 +365,17 @@ class LiveMarketCandleEngine:
         if rsi is not None:
             indicators += 1
             points += 14
-            if rsi >= 70:
-                score -= 1.75
+            if rsi >= 68:
+                score -= 1.85
                 notes.append(f"RSI overbought ({round(rsi, 1)})")
-            elif rsi <= 30:
-                score += 1.75
+            elif rsi <= 32:
+                score += 1.85
                 notes.append(f"RSI oversold ({round(rsi, 1)})")
             elif rsi > 54:
-                score += 0.6
+                score += 0.65
                 notes.append(f"RSI bullish ({round(rsi, 1)})")
             elif rsi < 46:
-                score -= 0.6
+                score -= 0.65
                 notes.append(f"RSI bearish ({round(rsi, 1)})")
 
         return score, indicators, min(98, points), notes
@@ -413,18 +412,18 @@ class LiveMarketCandleEngine:
                     collected_notes.append(n)
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
-        confluence_score = int(round((weighted_conf / total_weight) if total_weight > 0 else 72))
+        confluence_score = int(round((weighted_conf / total_weight) if total_weight > 0 else 74))
         confluence_score = max(55, min(98, confluence_score))
 
-        # Avoid one-sided lock when net bias is near zero
-        if abs(avg_bias) < 0.05:
+        # Bidirectional balance guard: never lock onto a single direction when bias is near zero
+        if abs(avg_bias) < 0.08:
             last_dir = cls._last_signal_dir_by_key.get(market_tf_key)
             if abs(delta) > 0:
-                avg_bias = 0.8 if delta > 0 else -0.8
+                avg_bias = 0.85 if delta > 0 else -0.85
             elif last_dir == "CALL":
-                avg_bias = -0.75
+                avg_bias = -0.85
             else:
-                avg_bias = 0.75
+                avg_bias = 0.85
 
         signal = "CALL" if avg_bias > 0 else "PUT"
         cls._last_signal_dir_by_key[market_tf_key] = signal
@@ -738,7 +737,6 @@ class LiveMarketCandleEngine:
                     sources_used.append(spot_src)
 
         if not gathered_series:
-            # Bidirectional alternation when external & chart feeds are temporarily unavailable
             last_dir = cls._last_signal_dir_by_key.get(market_tf_key)
             next_sig = "PUT" if last_dir == "CALL" else "CALL"
             cls._last_signal_dir_by_key[market_tf_key] = next_sig
@@ -909,21 +907,21 @@ def bot_script():
                 styleEl.id = 'siam-bot-style';
                 styleEl.innerHTML = '' +
                     '@keyframes siamColorLaserSweep {' +
-                    '  0%   { transform: translate3d(0, -32px, 0); opacity: 0.15; filter: hue-rotate(0deg); }' +
+                    '  0%   { transform: translate3d(0, -32px, 0); opacity: 0.25; filter: hue-rotate(0deg) saturate(1.45); }' +
                     '  12%  { opacity: 1; }' +
-                    '  50%  { filter: hue-rotate(95deg); }' +
+                    '  50%  { filter: hue-rotate(115deg) saturate(1.65); }' +
                     '  86%  { opacity: 1; }' +
-                    '  100% { transform: translate3d(0, calc(100vh + 40px), 0); opacity: 0; filter: hue-rotate(190deg); }' +
+                    '  100% { transform: translate3d(0, calc(100vh + 40px), 0); opacity: 0; filter: hue-rotate(230deg) saturate(1.45); }' +
                     '}' +
                     '@keyframes siamColorOrbPulse {' +
-                    '  0%   { box-shadow: 0 0 48px #00ff66, 0 0 105px rgba(0,255,102,1), 0 0 155px rgba(56,189,248,0.95), inset 0 0 32px rgba(255,255,255,0.88); border-color: #ffffff; }' +
-                    '  50%  { box-shadow: 0 0 64px #38bdf8, 0 0 125px rgba(244,114,182,0.95), 0 0 170px rgba(0,255,136,0.9), inset 0 0 36px rgba(255,255,255,0.95); border-color: #e0f2fe; }' +
-                    '  100% { box-shadow: 0 0 48px #00ff66, 0 0 105px rgba(0,255,102,1), 0 0 155px rgba(56,189,248,0.95), inset 0 0 32px rgba(255,255,255,0.88); border-color: #ffffff; }' +
+                    '  0%   { box-shadow: 0 0 58px #00ff66, 0 0 125px rgba(0,255,102,1), 0 0 185px rgba(56,189,248,1), inset 0 0 36px rgba(255,255,255,0.95); border-color: #ffffff; }' +
+                    '  50%  { box-shadow: 0 0 74px #38bdf8, 0 0 145px rgba(244,114,182,1), 0 0 195px rgba(250,204,21,0.95), inset 0 0 42px rgba(255,255,255,1); border-color: #fef08a; }' +
+                    '  100% { box-shadow: 0 0 58px #00ff66, 0 0 125px rgba(0,255,102,1), 0 0 185px rgba(56,189,248,1), inset 0 0 36px rgba(255,255,255,0.95); border-color: #ffffff; }' +
                     '}' +
                     '@keyframes siamLabelColorGlow {' +
-                    '  0%   { filter: drop-shadow(0 0 8px rgba(0,255,136,0.95)) drop-shadow(0 0 16px rgba(56,189,248,0.9)); }' +
-                    '  50%  { filter: drop-shadow(0 0 10px rgba(56,189,248,1)) drop-shadow(0 0 18px rgba(244,114,182,0.95)); }' +
-                    '  100% { filter: drop-shadow(0 0 8px rgba(0,255,136,0.95)) drop-shadow(0 0 16px rgba(56,189,248,0.9)); }' +
+                    '  0%   { filter: drop-shadow(0 0 10px rgba(0,255,136,1)) drop-shadow(0 0 20px rgba(56,189,248,0.95)); }' +
+                    '  50%  { filter: drop-shadow(0 0 12px rgba(250,204,21,1)) drop-shadow(0 0 22px rgba(244,114,182,1)); }' +
+                    '  100% { filter: drop-shadow(0 0 10px rgba(0,255,136,1)) drop-shadow(0 0 20px rgba(56,189,248,0.95)); }' +
                     '}' +
                     '@keyframes siamChartBottomPop {' +
                     '  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }' +
@@ -992,26 +990,26 @@ def bot_script():
                 orb.id = 'siam-ai-bot-orb';
                 orb.dataset.key = botAccessKey;
                 orb.style.cssText = 'position:fixed;top:30%;left:24%;width:92px;height:92px;border-radius:50%;' +
-                    'background:rgba(255, 255, 255, 0.14);' +
+                    'background:linear-gradient(135deg, rgba(0,255,136,0.22), rgba(56,189,248,0.22), rgba(244,114,182,0.22));' +
                     'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
-                    'border:2.5px solid rgba(255, 255, 255, 0.72);' +
-                    'box-shadow:0 8px 32px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(255, 255, 255, 0.38);' +
+                    'border:2.5px solid #ffffff;' +
+                    'box-shadow:0 0 28px rgba(56,189,248,0.8), 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(255, 255, 255, 0.45);' +
                     'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
                     'z-index:2147483647;cursor:grab;user-select:none;touch-action:none;will-change:transform;' +
                     'transition:border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;';
 
                 orb.innerHTML = '' +
                     '<div id="siam-orb-ring" style="width:74px;height:74px;border-radius:50%;padding:2.5px;' +
-                    'background:rgba(255,255,255,0.22);border:1.5px solid rgba(255,255,255,0.8);' +
+                    'background:linear-gradient(135deg, rgba(0,255,136,0.35), rgba(56,189,248,0.35), rgba(250,204,21,0.35));border:2px solid #ffffff;' +
                     'display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;">' +
                     '  <img src="' + botAvatarUrl + '" alt="SIAM AI BOT" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />' +
                     '</div>' +
                     '<div id="siam-orb-label" style="position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);' +
                     'white-space:nowrap;font-family:\\"Segoe UI\\",Arial,sans-serif;font-size:11px;font-weight:900;' +
-                    'padding:2px 9px;border-radius:999px;background:rgba(6,10,18,0.95);border:1.5px solid rgba(56,189,248,0.75);' +
-                    'background-image:linear-gradient(90deg,#00ff88 0%,#38bdf8 50%,#f472b6 100%);' +
+                    'padding:2px 9px;border-radius:999px;background:rgba(6,10,18,0.96);border:1.5px solid #38bdf8;' +
+                    'background-image:linear-gradient(90deg,#00ff88 0%,#38bdf8 40%,#facc15 72%,#f472b6 100%);' +
                     '-webkit-background-clip:text;background-clip:text;color:transparent;' +
-                    'box-shadow:0 4px 16px rgba(0,0,0,0.8);' +
+                    'box-shadow:0 4px 18px rgba(56,189,248,0.65);' +
                     'letter-spacing:0.85px;animation:siamLabelColorGlow 2.2s infinite ease-in-out;' +
                     'pointer-events:none;">' + botTitleText + '</div>';
 
@@ -1021,35 +1019,35 @@ def bot_script():
                     var ring = d.getElementById('siam-orb-ring');
                     orb.style.animation = 'none';
                     if(stateName === 'SCANNING') {
-                        orb.style.background = 'rgba(0, 255, 102, 0.36)';
+                        orb.style.background = 'linear-gradient(135deg, rgba(0,255,136,0.45), rgba(56,189,248,0.45), rgba(244,114,182,0.45))';
                         orb.style.borderColor = '#ffffff';
                         orb.style.animation = 'siamColorOrbPulse 1.1s infinite ease-in-out';
                         if(ring) {
                             ring.style.borderColor = '#ffffff';
-                            ring.style.boxShadow = '0 0 30px #00ff66, 0 0 54px rgba(56,189,248,0.95), inset 0 0 18px rgba(255,255,255,0.8)';
+                            ring.style.boxShadow = '0 0 34px #00ff66, 0 0 64px rgba(56,189,248,1), inset 0 0 20px rgba(255,255,255,0.9)';
                         }
                     } else if(stateName === 'UP') {
-                        orb.style.background = 'rgba(0, 255, 102, 0.52)';
-                        orb.style.borderColor = '#00ff66';
-                        orb.style.boxShadow = '0 0 52px #00ff66, 0 0 110px rgba(0,255,102,1), 0 0 155px rgba(34,197,94,0.9), inset 0 0 32px rgba(0,255,102,0.95)';
+                        orb.style.background = 'linear-gradient(135deg, rgba(0,255,102,0.65), rgba(16,185,129,0.58))';
+                        orb.style.borderColor = '#a7f3d0';
+                        orb.style.boxShadow = '0 0 62px #00ff66, 0 0 130px rgba(0,255,102,1), 0 0 180px rgba(56,189,248,0.95), inset 0 0 38px rgba(255,255,255,0.9)';
                         if(ring) {
-                            ring.style.borderColor = '#bbf7d0';
-                            ring.style.boxShadow = '0 0 30px #00ff66';
+                            ring.style.borderColor = '#ffffff';
+                            ring.style.boxShadow = '0 0 38px #00ff66, 0 0 60px rgba(0,255,136,0.9)';
                         }
                     } else if(stateName === 'DOWN') {
-                        orb.style.background = 'rgba(255, 42, 42, 0.54)';
-                        orb.style.borderColor = '#ff2a2a';
-                        orb.style.boxShadow = '0 0 52px #ff2a2a, 0 0 110px rgba(255,42,42,1), 0 0 155px rgba(239,68,68,0.9), inset 0 0 32px rgba(255,42,42,0.95)';
+                        orb.style.background = 'linear-gradient(135deg, rgba(255,42,42,0.68), rgba(244,114,182,0.55))';
+                        orb.style.borderColor = '#fecdd3';
+                        orb.style.boxShadow = '0 0 62px #ff2a2a, 0 0 130px rgba(255,42,42,1), 0 0 180px rgba(244,114,182,0.95), inset 0 0 38px rgba(255,255,255,0.85)';
                         if(ring) {
-                            ring.style.borderColor = '#fecaca';
-                            ring.style.boxShadow = '0 0 30px #ff2a2a';
+                            ring.style.borderColor = '#ffffff';
+                            ring.style.boxShadow = '0 0 38px #ff2a2a, 0 0 60px rgba(251,113,133,0.9)';
                         }
                     } else {
-                        orb.style.background = 'rgba(255, 255, 255, 0.14)';
-                        orb.style.borderColor = 'rgba(255, 255, 255, 0.72)';
-                        orb.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(255, 255, 255, 0.38)';
+                        orb.style.background = 'linear-gradient(135deg, rgba(0,255,136,0.22), rgba(56,189,248,0.22), rgba(244,114,182,0.22))';
+                        orb.style.borderColor = '#ffffff';
+                        orb.style.boxShadow = '0 0 28px rgba(56,189,248,0.8), 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(255, 255, 255, 0.45)';
                         if(ring) {
-                            ring.style.borderColor = 'rgba(255, 255, 255, 0.8)';
+                            ring.style.borderColor = '#ffffff';
                             ring.style.boxShadow = 'none';
                         }
                     }
@@ -1060,22 +1058,22 @@ def bot_script():
                     var overlay = d.createElement('div');
                     overlay.id = 'siam-laser-overlay';
                     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;pointer-events:none;overflow:hidden;' +
-                        'background:linear-gradient(180deg, rgba(0,255,136,0.12) 0%, rgba(56,189,248,0.08) 52%, rgba(244,114,182,0.12) 100%);';
+                        'background:linear-gradient(180deg, rgba(0,255,136,0.18) 0%, rgba(56,189,248,0.14) 50%, rgba(244,114,182,0.18) 100%);';
 
                     var laserBeam = d.createElement('div');
-                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:0;height:18px;will-change:transform,opacity,filter;' +
-                        'background:linear-gradient(90deg, #00ff66 0%, #38bdf8 38%, #f472b6 72%, #00ff66 100%);' +
-                        'box-shadow:0 -34px 62px rgba(56,189,248,0.85), 0 34px 74px rgba(0,255,102,1), 0 0 44px #00ff66, 0 0 94px rgba(244,114,182,0.85);' +
+                    laserBeam.style.cssText = 'position:absolute;left:0;right:0;top:0;height:22px;will-change:transform,opacity,filter;' +
+                        'background:linear-gradient(90deg, #00ff66 0%, #38bdf8 30%, #facc15 55%, #f472b6 80%, #00ff66 100%);' +
+                        'box-shadow:0 -40px 76px rgba(56,189,248,1), 0 40px 88px rgba(0,255,102,1), 0 0 56px #00ff66, 0 0 112px rgba(244,114,182,1);' +
                         'animation:siamColorLaserSweep 1.35s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;';
 
                     var trailingCurtain = d.createElement('div');
-                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-84px;height:84px;pointer-events:none;' +
-                        'background:linear-gradient(180deg, rgba(244,114,182,0) 0%, rgba(56,189,248,0.20) 58%, rgba(0,255,102,0.52) 100%);';
+                    trailingCurtain.style.cssText = 'position:absolute;left:0;right:0;top:-96px;height:96px;pointer-events:none;' +
+                        'background:linear-gradient(180deg, rgba(244,114,182,0) 0%, rgba(56,189,248,0.28) 55%, rgba(0,255,136,0.65) 100%);';
 
                     var hotCore = d.createElement('div');
-                    hotCore.style.cssText = 'position:absolute;left:3%;right:3%;top:6px;height:6px;border-radius:999px;pointer-events:none;' +
-                        'background:linear-gradient(90deg, rgba(255,255,255,0.3) 0%, #ffffff 50%, rgba(255,255,255,0.3) 100%);' +
-                        'box-shadow:0 0 22px #ffffff, 0 0 44px #38bdf8;';
+                    hotCore.style.cssText = 'position:absolute;left:2%;right:2%;top:7px;height:8px;border-radius:999px;pointer-events:none;' +
+                        'background:linear-gradient(90deg, #fef08a 0%, #ffffff 50%, #fef08a 100%);' +
+                        'box-shadow:0 0 28px #ffffff, 0 0 56px #38bdf8;';
 
                     laserBeam.appendChild(trailingCurtain);
                     laserBeam.appendChild(hotCore);
@@ -1136,13 +1134,13 @@ def bot_script():
                     banner.id = 'siam-signal-banner';
 
                     var bgGrad = isUp
-                        ? 'linear-gradient(135deg, rgba(4, 58, 26, 0.97), rgba(16, 185, 129, 0.94))'
-                        : 'linear-gradient(135deg, rgba(88, 10, 18, 0.97), rgba(225, 29, 72, 0.94))';
-                    var borderCol = isUp ? '#00ff66' : '#ff2a2a';
+                        ? 'linear-gradient(135deg, rgba(2, 72, 32, 0.98), rgba(0, 220, 115, 0.96), rgba(56, 189, 248, 0.92))'
+                        : 'linear-gradient(135deg, rgba(110, 8, 24, 0.98), rgba(255, 42, 85, 0.96), rgba(244, 114, 182, 0.92))';
+                    var borderCol = isUp ? '#00ff88' : '#ff4d6d';
                     var glowShadow = isUp
-                        ? '0 0 42px rgba(0,255,102,1), 0 0 86px rgba(16,185,129,0.85)'
-                        : '0 0 42px rgba(255,42,42,1), 0 0 86px rgba(225,29,72,0.85)';
-                    var textCol = isUp ? '#6ee7b7' : '#fda4af';
+                        ? '0 0 52px rgba(0,255,136,1), 0 0 105px rgba(56,189,248,0.95)'
+                        : '0 0 52px rgba(255,42,85,1), 0 0 105px rgba(244,114,182,0.95)';
+                    var textCol = isUp ? '#d1fae5' : '#ffe4e6';
                     var titleLabel = isUp ? '▲ UP' : '▼ DOWN';
                     var subLabel = autoExecuted
                         ? ((isUp ? 'BUY SINGLE EXECUTED • ' : 'SELL SINGLE EXECUTED • ') + tfLabel + (extraInfo ? (' • ' + extraInfo) : ''))
@@ -1151,7 +1149,7 @@ def bot_script():
                     banner.style.cssText = 'position:fixed;top:' + Math.round(anchor.top) + 'px;left:' + Math.round(anchor.left) + 'px;' +
                         'transform:translate(-50%, 0);min-width:210px;padding:10px 24px;border-radius:15px;text-align:center;' +
                         'background:' + bgGrad + ';' +
-                        'border:2.5px solid ' + borderCol + ';' +
+                        'border:3px solid ' + borderCol + ';' +
                         'box-shadow:' + glowShadow + ';' +
                         'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
                         'z-index:2147483647;pointer-events:none;' +
@@ -1159,9 +1157,9 @@ def bot_script():
                         'animation:siamChartBottomPop 0.2s ease-out forwards;';
 
                     banner.innerHTML = '' +
-                        '<div style="font-size:9px;font-weight:800;letter-spacing:1.2px;color:#f8fafc;margin-bottom:1px;text-align:center;">' + botTitleText + '</div>' +
-                        '<div style="font-size:31px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 22px ' + borderCol + ';letter-spacing:1.3px;text-align:center;">' + titleLabel + '</div>' +
-                        '<div style="font-size:10px;font-weight:900;color:#ffffff;margin-top:3px;letter-spacing:0.8px;text-align:center;display:flex;justify-content:center;align-items:center;width:100%;">' + subLabel + '</div>';
+                        '<div style="font-size:9px;font-weight:900;letter-spacing:1.3px;color:#fef08a;margin-bottom:1px;text-align:center;text-shadow:0 0 8px rgba(0,0,0,0.9);">' + botTitleText + '</div>' +
+                        '<div style="font-size:32px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 24px ' + borderCol + ', 0 2px 8px rgba(0,0,0,0.85);letter-spacing:1.4px;text-align:center;">' + titleLabel + '</div>' +
+                        '<div style="font-size:10px;font-weight:900;color:#ffffff;margin-top:3px;letter-spacing:0.85px;text-align:center;display:flex;justify-content:center;align-items:center;width:100%;text-shadow:0 1px 6px rgba(0,0,0,0.9);">' + subLabel + '</div>';
 
                     hostRoot.appendChild(banner);
 
