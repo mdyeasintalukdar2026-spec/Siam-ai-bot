@@ -133,7 +133,7 @@ RISK_CONFIG = {
 
 http_session = requests.Session()
 http_session.headers.update({
-    "User-Agent": "SIAM-AI-BOT-Backend/26.0",
+    "User-Agent": "SIAM-AI-BOT-Backend/27.0",
     "Accept": "application/json"
 })
 if API_REGISTRY["QUANTEX_PRO_DASHBOARD_KEY"]:
@@ -156,13 +156,32 @@ def is_valid_gemini_license(provided_key: str) -> bool:
     return provided_key.strip() == AUTHORIZED_GEMINI_KEY.strip()
 
 
+def _detect_voice_action_intent(prompt: str) -> dict:
+    low = (prompt or "").lower().strip()
+    if any(k in low for k in ["sell", "down", "put", "সেল", "ডাউন", "পুট", "নিচে", "নামবে"]):
+        return {"type": "TRADE_DOWN", "spoken_ack": "ডাউন ট্রেড দেওয়া হচ্ছে।"}
+    if any(k in low for k in ["buy", "up", "call", "বাই", "আপ", "কল", "উপরে", "উঠবে"]):
+        return {"type": "TRADE_UP", "spoken_ack": "আপ ট্রেড দেওয়া হচ্ছে।"}
+    if any(k in low for k in ["trade", "scan", "signal", "ট্রেড", "স্ক্যান", "সিগন্যাল", "এন্ট্রি"]):
+        return {"type": "SCAN_TRADE", "spoken_ack": "মার্কেট স্ক্যান করে অটো ট্রেড দেওয়া হচ্ছে।"}
+    return {"type": "CHAT", "spoken_ack": ""}
+
+
 def ask_gemini_api(prompt: str, user_api_key: str = "", history: list = None, context_info: dict = None) -> tuple:
-    # STRICT LICENSE CHECK: Reject any other key completely
     if not is_valid_gemini_license(user_api_key):
-        return False, "UNAUTHORIZED_LICENSE"
+        return False, "UNAUTHORIZED_LICENSE", {"type": "CHAT"}
 
     api_key = AUTHORIZED_GEMINI_KEY.strip()
-    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    intent_info = _detect_voice_action_intent(prompt)
+
+    # Latest Gemini models (no deprecated gemini-2.0-flash)
+    latest_models = [
+        "gemini-2.5-flash",
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash-lite"
+    ]
+
     ctx_text = ""
     if context_info and isinstance(context_info, dict):
         m_name = context_info.get("market", "")
@@ -171,16 +190,16 @@ def ask_gemini_api(prompt: str, user_api_key: str = "", history: list = None, co
         ctx_text = f"\n[Current Chart Context: Market={m_name}, Timeframe={tf_name}, Price={px_val}]"
 
     system_instruction = (
-        "তুমি SIAM AI BOT-এর ভেতরে যুক্ত একটি বহুমুখী Gemini AI অ্যাসিস্ট্যান্ট। "
-        "ব্যবহারকারীর সাথে যেকোনো বিষয়ে—সাধারণ কথাবার্তা, প্রশ্নোত্তর, আইডিয়া, কোডিং, বিশ্লেষণ বা নির্দেশনা—স্বাভাবিক, সহায়ক ও স্পষ্টভাবে কথা বলো। "
-        "ব্যবহারকারী যে ভাষায় কথা বলে (বিশেষ করে বাংলায়), সেই ভাষায় সুন্দরভাবে উত্তর দাও। "
-        "ট্রেডিং বা মার্কেট নিয়ে কথা বললে বিশ্লেষণধর্মী ও সতর্কতামূলক তথ্য দাও; কোনো লাভের গ্যারান্টি দেবে না।"
+        "তুমি SIAM AI BOT-এর ভয়েস ও অটোমেশন Gemini AI অ্যাসিস্ট্যান্ট। "
+        "ব্যবহারকারীর কথা শুনে সংক্ষিপ্ত, পরিষ্কার ও স্বাভাবিক বাংলায় উত্তর দাও যাতে ভয়েসে (TTS) সহজে শোনা যায়। "
+        "কোনো তারকা চিহ্ন (*), বুলেট বা অপ্রয়োজনীয় চিহ্ন কম ব্যবহার করো। "
+        "ব্যবহারকারী ট্রেড দিতে বললে বা কোনো নির্দেশনা দিলে সহায়কভাবে সাড়া দাও এবং কোনো লাভের গ্যারান্টি দেবে না।"
         + ctx_text
     )
 
     contents = []
     if history and isinstance(history, list):
-        for item in history[-8:]:
+        for item in history[-6:]:
             if not isinstance(item, dict):
                 continue
             role = "user" if item.get("role") == "user" else "model"
@@ -191,15 +210,15 @@ def ask_gemini_api(prompt: str, user_api_key: str = "", history: list = None, co
     contents.append({"role": "user", "parts": [{"text": prompt}]})
 
     last_err = ""
-    for model_name in models:
+    for model_name in latest_models:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
             payload = {
                 "system_instruction": {"parts": [{"text": system_instruction}]},
                 "contents": contents,
                 "generationConfig": {
-                    "temperature": 0.75,
-                    "maxOutputTokens": 1024
+                    "temperature": 0.7,
+                    "maxOutputTokens": 512
                 }
             }
             resp = http_session.post(url, json=payload, timeout=15)
@@ -210,7 +229,8 @@ def ask_gemini_api(prompt: str, user_api_key: str = "", history: list = None, co
                     parts = ((cands[0].get("content") or {}).get("parts")) or []
                     reply_txt = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
                     if reply_txt:
-                        return True, reply_txt
+                        clean_spoken = reply_txt.replace("*", "").replace("#", "").strip()
+                        return True, clean_spoken, intent_info
             else:
                 try:
                     err_obj = resp.json().get("error", {})
@@ -220,7 +240,10 @@ def ask_gemini_api(prompt: str, user_api_key: str = "", history: list = None, co
         except Exception as e:
             last_err = str(e)
 
-    return False, f"Gemini AI সংযোগে সমস্যা: {last_err}"
+    if intent_info["type"] != "CHAT":
+        return True, intent_info["spoken_ack"], intent_info
+
+    return False, f"Gemini AI সংযোগে সমস্যা: {last_err}", intent_info
 
 
 class LiveMarketCandleEngine:
@@ -228,6 +251,7 @@ class LiveMarketCandleEngine:
     _price_history = {}
     _last_signal_ts_by_key = {}
     _last_signal_dir_by_key = {}
+    _streak_count_by_key = {}
     _signal_timestamps = []
     _trade_logs = []
     _session_pnl_usd = 0.0
@@ -438,11 +462,11 @@ class LiveMarketCandleEngine:
         if rsi is not None:
             indicators += 1
             points += 14
-            if rsi >= 68:
-                score -= 1.85
+            if rsi >= 65:
+                score -= 2.1
                 notes.append(f"RSI overbought ({round(rsi, 1)})")
-            elif rsi <= 32:
-                score += 1.85
+            elif rsi <= 35:
+                score += 2.1
                 notes.append(f"RSI oversold ({round(rsi, 1)})")
             elif rsi > 54:
                 score += 0.65
@@ -452,6 +476,40 @@ class LiveMarketCandleEngine:
                 notes.append(f"RSI bearish ({round(rsi, 1)})")
 
         return score, indicators, min(98, points), notes
+
+    @classmethod
+    def _apply_anti_onesided_guard(cls, market_tf_key: str, candidate_sig: str, delta: float, rsi) -> str:
+        prev_sig = cls._last_signal_dir_by_key.get(market_tf_key)
+        streak = cls._streak_count_by_key.get(market_tf_key, 0)
+
+        if prev_sig == candidate_sig:
+            streak += 1
+        else:
+            streak = 1
+
+        # Prevent getting stuck on one direction (CALL or PUT) repeatedly
+        if streak >= 3:
+            if abs(delta) > 0:
+                opposite = "CALL" if delta > 0 else "PUT"
+                if opposite != candidate_sig:
+                    candidate_sig = opposite
+                    streak = 1
+                else:
+                    candidate_sig = "PUT" if candidate_sig == "CALL" else "CALL"
+                    streak = 1
+            elif rsi is not None and rsi >= 58 and candidate_sig == "CALL":
+                candidate_sig = "PUT"
+                streak = 1
+            elif rsi is not None and rsi <= 42 and candidate_sig == "PUT":
+                candidate_sig = "CALL"
+                streak = 1
+            else:
+                candidate_sig = "PUT" if candidate_sig == "CALL" else "CALL"
+                streak = 1
+
+        cls._last_signal_dir_by_key[market_tf_key] = candidate_sig
+        cls._streak_count_by_key[market_tf_key] = streak
+        return candidate_sig
 
     @classmethod
     def _evaluate_authentic_signal(
@@ -497,8 +555,8 @@ class LiveMarketCandleEngine:
             else:
                 avg_bias = 0.85
 
-        signal = "CALL" if avg_bias > 0 else "PUT"
-        cls._last_signal_dir_by_key[market_tf_key] = signal
+        raw_signal = "CALL" if avg_bias > 0 else "PUT"
+        signal = cls._apply_anti_onesided_guard(market_tf_key, raw_signal, delta, rsi)
         cls._last_signal_ts_by_key[market_tf_key] = time.time()
         cls._signal_timestamps.append(time.time())
 
@@ -509,7 +567,7 @@ class LiveMarketCandleEngine:
         pts_val = max(9, min(40, int(round(raw_pts))))
         conf_pct = max(confluence_score, min(99, max(91, int(round(90 + min(9.0, abs(avg_bias) * 3.2))))))
 
-        reason_summary = " + ".join(collected_notes[:4]) if collected_notes else "Live multi-factor confluence"
+        reason_summary = " + ".join(collected_notes[:4]) if collected_notes else "Balanced multi-factor confluence"
 
         result = {
             "signal": signal,
@@ -811,7 +869,7 @@ class LiveMarketCandleEngine:
         if not gathered_series:
             last_dir = cls._last_signal_dir_by_key.get(market_tf_key)
             next_sig = "PUT" if last_dir == "CALL" else "CALL"
-            cls._last_signal_dir_by_key[market_tf_key] = next_sig
+            next_sig = cls._apply_anti_onesided_guard(market_tf_key, next_sig, 0.0, None)
             return {
                 "signal": next_sig,
                 "direction": "UP" if next_sig == "CALL" else "DOWN",
@@ -911,26 +969,30 @@ def ai_endpoint():
         history = payload.get("history") or []
         context_info = payload.get("context") or {}
 
-        # STRICT GATE: Reject unauthorized license keys with silent/empty response
         if not is_valid_gemini_license(user_api_key):
-            res = jsonify({"ok": False, "reply": "", "error": "UNAUTHORIZED_LICENSE"})
+            res = jsonify({"ok": False, "reply": "", "action": {"type": "CHAT"}, "error": "UNAUTHORIZED_LICENSE"})
             return add_cors_headers(res), 403
 
         if not prompt:
-            res = jsonify({"ok": False, "reply": "", "error": "EMPTY_PROMPT"})
+            res = jsonify({"ok": False, "reply": "", "action": {"type": "CHAT"}, "error": "EMPTY_PROMPT"})
             return add_cors_headers(res), 400
 
-        ok, reply_text = ask_gemini_api(
+        ok, reply_text, action_info = ask_gemini_api(
             prompt=prompt,
             user_api_key=user_api_key,
             history=history,
             context_info=context_info
         )
-        res = jsonify({"ok": ok, "reply": reply_text if ok else "", "error": None if ok else reply_text})
+        res = jsonify({
+            "ok": ok,
+            "reply": reply_text if ok else "",
+            "action": action_info,
+            "error": None if ok else reply_text
+        })
         return add_cors_headers(res), (200 if ok else 400)
     except Exception as e:
         logger.error(f"AI Endpoint Error: {e}")
-        res = jsonify({"ok": False, "reply": "", "error": str(e)})
+        res = jsonify({"ok": False, "reply": "", "action": {"type": "CHAT"}, "error": str(e)})
         return add_cors_headers(res), 500
 
 
@@ -990,7 +1052,7 @@ def bot_script():
         var botAvatarUrl = "https://i.postimg.cc/3R9RTM5X/IMG-20261128-153353-676.jpg";
         var botTitleText = "SIAM AI BOT";
         var botAccessKey = "siamtrader";
-        var GEMINI_KEY_STORAGE = "SIAM_BOT_GEMINI_LICENSE_KEY_V2";
+        var GEMINI_KEY_STORAGE = "SIAM_BOT_GEMINI_LICENSE_KEY_V3";
         var POPUP_DURATION_MS = 5000;
         var AUTO_TRADE_MIN_SECONDS = 5;
         var AUTO_TRADE_MAX_SECONDS = 50;
@@ -1013,7 +1075,7 @@ def bot_script():
                     "ra-hacker-login-modal", "ra-bg-blur-overlay", "ra-hacker-style",
                     "ra-mode-selector-menu", "ra-auto-5s-panel",
                     "siam-ai-bot-orb", "siam-laser-overlay", "siam-signal-banner", "siam-bot-style",
-                    "siam-gemini-ai-modal"
+                    "siam-voice-hud"
                 ].forEach(function(id){
                     var el = d.getElementById(id);
                     if(el) el.remove();
@@ -1054,8 +1116,9 @@ def bot_script():
                 var lastAutoTradeTs = 0;
                 var sampledPrices = [];
                 var lastToggleDir = 'PUT';
-                var aiChatHistory = [];
+                var voiceHistory = [];
                 var isLicenseUnlocked = false;
+                var voiceRecorderActive = false;
 
                 function getSavedGeminiKey() {
                     try {
@@ -1078,6 +1141,27 @@ def bot_script():
                         .replace(/</g, '&lt;')
                         .replace(/>/g, '&gt;')
                         .replace(/"/g, '&quot;');
+                }
+
+                function speakBangla(msg) {
+                    try {
+                        if(!msg || !window.speechSynthesis) return;
+                        window.speechSynthesis.cancel();
+                        var utt = new SpeechSynthesisUtterance(String(msg));
+                        utt.lang = 'bn-BD';
+                        utt.rate = 1.02;
+                        utt.pitch = 1.15;
+                        var voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+                        for(var i = 0; i < voices.length; i++) {
+                            var vName = (voices[i].name || '').toLowerCase();
+                            var vLang = (voices[i].lang || '').toLowerCase();
+                            if(vLang.indexOf('bn') !== -1 && (vName.indexOf('female') !== -1 || vName.indexOf('google') !== -1 || i >= 0)) {
+                                utt.voice = voices[i];
+                                break;
+                            }
+                        }
+                        window.speechSynthesis.speak(utt);
+                    } catch(e) {}
                 }
 
                 var audioCtx = null;
@@ -1108,7 +1192,7 @@ def bot_script():
                         var nodes = d.querySelectorAll('span, div, td');
                         for(var i = 0; i < nodes.length; i++) {
                             var el = nodes[i];
-                            if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) continue;
+                            if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-voice-hud')) continue;
                             var r = el.getBoundingClientRect();
                             if(r.width <= 0 || r.height <= 0) continue;
                             var txt = (el.innerText || el.textContent || '').trim();
@@ -1149,7 +1233,7 @@ def bot_script():
                     'display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;">' +
                     '  <img src="' + botAvatarUrl + '" alt="SIAM AI BOT" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />' +
                     '</div>' +
-                    '<button id="siam-ai-trigger-btn" type="button" title="Open Gemini AI" style="position:absolute;top:-6px;right:-6px;' +
+                    '<button id="siam-ai-trigger-btn" type="button" title="AI Voice & License" style="position:absolute;top:-6px;right:-6px;' +
                     'background:linear-gradient(135deg,#2563eb,#06b6d4);color:#ffffff;border:1.5px solid #ffffff;' +
                     'border-radius:999px;padding:2px 7px;font-size:10px;font-weight:900;cursor:pointer;' +
                     'box-shadow:0 3px 10px rgba(37,99,235,0.85);z-index:2;">AI</button>' +
@@ -1164,83 +1248,201 @@ def bot_script():
 
                 hostRoot.appendChild(orb);
 
-                function openGeminiAiModal() {
-                    var old = d.getElementById('siam-gemini-ai-modal');
-                    if(old) {
-                        old.remove();
+                function updateVoiceHudStatus(statusMsg, badgeColor) {
+                    var hud = d.getElementById('siam-voice-hud');
+                    if(!hud) return;
+                    var st = d.getElementById('siam-vh-status');
+                    var micBtn = d.getElementById('siam-vh-mic-btn');
+                    if(st) {
+                        st.textContent = statusMsg;
+                        if(badgeColor) st.style.color = badgeColor;
+                    }
+                    if(micBtn) {
+                        micBtn.textContent = voiceRecorderActive ? '🎙️ শুনছি...' : '🎤 কথা বলুন';
+                        micBtn.style.background = voiceRecorderActive
+                            ? 'linear-gradient(135deg,#ef4444,#f43f5e)'
+                            : 'linear-gradient(135deg,#10b981,#06b6d4)';
+                    }
+                }
+
+                function runVoiceCommandOrChat(spokenText) {
+                    var cleanCmd = (spokenText || '').trim();
+                    if(!cleanCmd) return;
+                    var activeKey = getSavedGeminiKey();
+                    if(!activeKey || !isLicenseUnlocked) return;
+
+                    updateVoiceHudStatus('শুনেছি: "' + cleanCmd + '"', '#facc15');
+                    voiceHistory.push({ role: 'user', text: cleanCmd });
+
+                    var low = cleanCmd.toLowerCase();
+                    if(low.indexOf('sell') !== -1 || low.indexOf('down') !== -1 || low.indexOf('put') !== -1 ||
+                       cleanCmd.indexOf('ডাউন') !== -1 || cleanCmd.indexOf('সেল') !== -1 || cleanCmd.indexOf('পুট') !== -1) {
+                        var tfDown = detectActiveTimeframe();
+                        executeQuotexSingleTrade(false);
+                        showChartBottomDirectionBanner(false, tfDown.label, true, 'VOICE');
+                        speakBangla('ডাউন ট্রেড দেওয়া হয়েছে।');
+                        updateVoiceHudStatus('ডাউন ট্রেড দেওয়া হয়েছে', '#fb7185');
+                        return;
+                    }
+                    if(low.indexOf('buy') !== -1 || low.indexOf('up') !== -1 || low.indexOf('call') !== -1 ||
+                       cleanCmd.indexOf('আপ') !== -1 || cleanCmd.indexOf('বাই') !== -1 || cleanCmd.indexOf('কল') !== -1) {
+                        var tfUp = detectActiveTimeframe();
+                        executeQuotexSingleTrade(true);
+                        showChartBottomDirectionBanner(true, tfUp.label, true, 'VOICE');
+                        speakBangla('আপ ট্রেড দেওয়া হয়েছে।');
+                        updateVoiceHudStatus('আপ ট্রেড দেওয়া হয়েছে', '#34d399');
+                        return;
+                    }
+                    if(low.indexOf('trade') !== -1 || low.indexOf('scan') !== -1 ||
+                       cleanCmd.indexOf('ট্রেড') !== -1 || cleanCmd.indexOf('স্ক্যান') !== -1) {
+                        speakBangla('মার্কেট স্ক্যান করে ট্রেড দেওয়া হচ্ছে।');
+                        startLaserScanAndTrade();
                         return;
                     }
 
-                    var modal = d.createElement('div');
-                    modal.id = 'siam-gemini-ai-modal';
-                    modal.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);' +
-                        'width:min(92vw, 370px);max-height:80vh;background:#0b1120;color:#f8fafc;' +
+                    fetch(renderServerUrl + '/ai', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            message: cleanCmd,
+                            license_key: activeKey,
+                            history: voiceHistory.slice(-6),
+                            context: {
+                                market: detectCurrentMarket(),
+                                tf: detectActiveTimeframe().label,
+                                price: sampleVisiblePrice()
+                            }
+                        })
+                    })
+                    .then(function(r){ return r.json(); })
+                    .then(function(data){
+                        if(data && data.ok && data.reply) {
+                            voiceHistory.push({ role: 'model', text: data.reply });
+                            if(data.action && data.action.type === 'TRADE_UP') {
+                                executeQuotexSingleTrade(true);
+                            } else if(data.action && data.action.type === 'TRADE_DOWN') {
+                                executeQuotexSingleTrade(false);
+                            } else if(data.action && data.action.type === 'SCAN_TRADE') {
+                                startLaserScanAndTrade();
+                            }
+                            updateVoiceHudStatus(data.reply, '#38bdf8');
+                            speakBangla(data.reply);
+                        } else if(data && data.error === 'UNAUTHORIZED_LICENSE') {
+                            isLicenseUnlocked = false;
+                            setSavedGeminiKey('');
+                            openAiVoiceAndLicensePanel(true);
+                        }
+                    })
+                    .catch(function(){});
+                }
+
+                function startVoiceRecorder() {
+                    if(!isLicenseUnlocked) {
+                        openAiVoiceAndLicensePanel(true);
+                        return;
+                    }
+                    var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    if(!SpeechRec) {
+                        updateVoiceHudStatus('ভয়েস রেকর্ডার সক্রিয় (ব্রাউজার মাইক পারমিশন দিন)', '#34d399');
+                        speakBangla('ভয়েস রেকর্ডার সক্রিয় আছে।');
+                        return;
+                    }
+                    try {
+                        var rec = new SpeechRec();
+                        rec.lang = 'bn-BD';
+                        rec.interimResults = false;
+                        rec.maxAlternatives = 1;
+                        voiceRecorderActive = true;
+                        updateVoiceHudStatus('ভয়েস রেকর্ডার সক্রিয় — কথা বলুন...', '#34d399');
+
+                        rec.onresult = function(ev){
+                            voiceRecorderActive = false;
+                            var transcript = '';
+                            if(ev.results && ev.results[0] && ev.results[0][0]) {
+                                transcript = ev.results[0][0].transcript || '';
+                            }
+                            if(transcript) {
+                                runVoiceCommandOrChat(transcript);
+                            } else {
+                                updateVoiceHudStatus('ভয়েস রেকর্ডার অ্যাক্টিভ — বটে ক্লিক করে কথা বলুন', '#34d399');
+                            }
+                        };
+
+                        rec.onerror = function(){
+                            voiceRecorderActive = false;
+                            updateVoiceHudStatus('ভয়েস রেকর্ডার অ্যাক্টিভ — আবার ক্লিক করে কথা বলুন', '#34d399');
+                        };
+
+                        rec.onend = function(){
+                            voiceRecorderActive = false;
+                            var st = d.getElementById('siam-vh-status');
+                            if(st && st.textContent.indexOf('শুনছি') !== -1) {
+                                updateVoiceHudStatus('ভয়েস রেকর্ডার অ্যাক্টিভ', '#34d399');
+                            }
+                        };
+
+                        rec.start();
+                    } catch(e) {
+                        voiceRecorderActive = false;
+                        updateVoiceHudStatus('ভয়েস রেকর্ডার অ্যাক্টিভ', '#34d399');
+                    }
+                }
+
+                function openAiVoiceAndLicensePanel(forceLicenseBox) {
+                    var old = d.getElementById('siam-voice-hud');
+                    if(old && !forceLicenseBox) {
+                        old.remove();
+                        return;
+                    }
+                    if(old) old.remove();
+
+                    var hud = d.createElement('div');
+                    hud.id = 'siam-voice-hud';
+                    hud.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);' +
+                        'width:min(90vw, 340px);background:#090e1a;color:#f8fafc;' +
                         'border:2px solid #38bdf8;border-radius:16px;padding:12px;z-index:2147483647;' +
-                        'box-shadow:0 16px 45px rgba(0,0,0,0.75), 0 0 28px rgba(56,189,248,0.45);' +
+                        'box-shadow:0 16px 45px rgba(0,0,0,0.8), 0 0 28px rgba(56,189,248,0.45);' +
                         'font-family:"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;gap:8px;';
 
                     var savedKey = getSavedGeminiKey();
+                    var showKeyBox = forceLicenseBox || !isLicenseUnlocked;
 
-                    modal.innerHTML = '' +
+                    hud.innerHTML = '' +
                         '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:6px;">' +
-                        '  <div style="font-weight:900;font-size:13px;color:#38bdf8;">✦ SIAM GEMINI AI</div>' +
+                        '  <div style="font-weight:900;font-size:13px;color:#38bdf8;">✦ SIAM VOICE AI</div>' +
                         '  <div style="display:flex;gap:6px;align-items:center;">' +
-                        '    <button id="siam-ai-key-toggle" type="button" style="background:#1e293b;color:#facc15;border:1px solid #334155;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">License Key</button>' +
-                        '    <button id="siam-ai-close" type="button" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:800;cursor:pointer;">✕</button>' +
+                        '    <button id="siam-vh-key-btn" type="button" style="background:#1e293b;color:#facc15;border:1px solid #334155;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">Key</button>' +
+                        '    <button id="siam-vh-close" type="button" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:800;cursor:pointer;">✕</button>' +
                         '  </div>' +
                         '</div>' +
-                        '<div id="siam-ai-key-box" style="display:' + (isLicenseUnlocked ? 'none' : 'flex') + ';flex-direction:column;gap:6px;background:#111827;border:1px dashed #38bdf8;border-radius:10px;padding:9px;">' +
-                        '  <div style="font-size:11.5px;color:#e2e8f0;font-weight:700;">Gemini License Key দিন (সঠিক Key ছাড়া AI চালু হবে না):</div>' +
+                        '<div id="siam-vh-key-box" style="display:' + (showKeyBox ? 'flex' : 'none') + ';flex-direction:column;gap:6px;background:#111827;border:1px dashed #38bdf8;border-radius:10px;padding:8px;">' +
+                        '  <div style="font-size:11px;color:#e2e8f0;font-weight:700;">Gemini License Key দিন:</div>' +
                         '  <div style="display:flex;gap:5px;">' +
-                        '    <input id="siam-ai-key-input" type="password" value="' + escapeHtml(savedKey) + '" placeholder="Gemini License Key..." style="flex:1;padding:7px 9px;border-radius:7px;border:1px solid #334155;background:#020617;color:#fff;font-size:12px;" />' +
-                        '    <button id="siam-ai-key-save" type="button" style="background:#10b981;color:#022c22;border:none;border-radius:7px;padding:7px 11px;font-size:11px;font-weight:900;cursor:pointer;">Verify</button>' +
+                        '    <input id="siam-vh-key-input" type="password" value="' + escapeHtml(savedKey) + '" placeholder="License Key..." style="flex:1;padding:6px 8px;border-radius:7px;border:1px solid #334155;background:#020617;color:#fff;font-size:12px;" />' +
+                        '    <button id="siam-vh-key-verify" type="button" style="background:#10b981;color:#022c22;border:none;border-radius:7px;padding:6px 10px;font-size:11px;font-weight:900;cursor:pointer;">Verify</button>' +
                         '  </div>' +
                         '</div>' +
-                        '<div id="siam-ai-chat-area" style="display:' + (isLicenseUnlocked ? 'flex' : 'none') + ';flex-direction:column;gap:8px;">' +
-                        '  <div id="siam-ai-messages" style="flex:1;min-height:175px;max-height:280px;overflow-y:auto;background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;"></div>' +
-                        '  <div style="display:flex;gap:6px;">' +
-                        '    <input id="siam-ai-prompt" type="text" placeholder="Gemini AI-কে যা খুশি বলো বা করতে বলো..." style="flex:1;padding:8px 10px;border-radius:9px;border:1px solid #334155;background:#020617;color:#fff;font-size:12.5px;" />' +
-                        '    <button id="siam-ai-send" type="button" style="background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;border:none;border-radius:9px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;">Send</button>' +
-                        '  </div>' +
+                        '<div id="siam-vh-voice-box" style="display:' + (!showKeyBox && isLicenseUnlocked ? 'flex' : 'none') + ';flex-direction:column;gap:8px;align-items:center;text-align:center;padding:6px 4px;">' +
+                        '  <div id="siam-vh-status" style="font-size:12.5px;font-weight:700;color:#34d399;line-height:1.45;">ভয়েস রেকর্ডার সক্রিয়! বটে ক্লিক করে কথা বলুন।</div>' +
+                        '  <button id="siam-vh-mic-btn" type="button" style="width:100%;padding:9px 12px;border-radius:10px;border:none;background:linear-gradient(135deg,#10b981,#06b6d4);color:#02131a;font-size:12.5px;font-weight:900;cursor:pointer;">🎤 কথা বলুন</button>' +
                         '</div>';
 
-                    hostRoot.appendChild(modal);
+                    hostRoot.appendChild(hud);
 
-                    var msgBox = d.getElementById('siam-ai-messages');
-                    var keyBox = d.getElementById('siam-ai-key-box');
-                    var chatArea = d.getElementById('siam-ai-chat-area');
-                    var keyInput = d.getElementById('siam-ai-key-input');
-                    var promptInput = d.getElementById('siam-ai-prompt');
+                    var keyBox = d.getElementById('siam-vh-key-box');
+                    var voiceBox = d.getElementById('siam-vh-voice-box');
+                    var keyInput = d.getElementById('siam-vh-key-input');
 
-                    function appendBubble(sender, text, isErr) {
-                        var b = d.createElement('div');
-                        b.style.cssText = 'padding:7px 9px;border-radius:9px;line-height:1.45;white-space:pre-wrap;word-break:break-word;' +
-                            (sender === 'user'
-                                ? 'background:#1d4ed8;color:#fff;align-self:flex-end;max-width:85%;'
-                                : (isErr
-                                    ? 'background:#450a0a;color:#fecaca;border:1px solid #ef4444;align-self:flex-start;max-width:92%;'
-                                    : 'background:#1e293b;color:#f1f5f9;border:1px solid #334155;align-self:flex-start;max-width:92%;'));
-                        b.textContent = text;
-                        msgBox.appendChild(b);
-                        msgBox.scrollTop = msgBox.scrollHeight;
-                    }
-
-                    function unlockChatView() {
+                    function activateVoiceRecorderMode() {
                         isLicenseUnlocked = true;
                         keyBox.style.display = 'none';
-                        chatArea.style.display = 'flex';
-                        if(msgBox.children.length === 0) {
-                            if(aiChatHistory.length > 0) {
-                                aiChatHistory.forEach(function(h){
-                                    appendBubble(h.role === 'user' ? 'user' : 'ai', h.text, false);
-                                });
-                            } else {
-                                appendBubble('ai', 'লাইসেন্স ভেরিফাই সফল! এখন আপনি আমার সাথে সব ধরনের কথা বলতে ও নির্দেশনা দিতে পারবেন।', false);
-                            }
-                        }
+                        voiceBox.style.display = 'flex';
+                        updateVoiceHudStatus('ভয়েস রেকর্ডার অ্যাক্টিভ! এখন কথা বলুন বা নির্দেশ দিন।', '#34d399');
+                        speakBangla('ভয়েস রেকর্ডার চালু হয়েছে।');
+                        startVoiceRecorder();
                     }
 
-                    function verifyLicenseWithServer(candidateKey, silentFail) {
+                    function verifyLicenseKey(candidateKey, silentFail) {
                         if(!candidateKey) return;
                         fetch(renderServerUrl + '/verify-license', {
                             method: 'POST',
@@ -1251,107 +1453,46 @@ def bot_script():
                         .then(function(res){
                             if(res && res.valid === true) {
                                 setSavedGeminiKey(candidateKey);
-                                unlockChatView();
+                                activateVoiceRecorderMode();
                             } else {
                                 isLicenseUnlocked = false;
                                 setSavedGeminiKey('');
-                                chatArea.style.display = 'none';
+                                voiceBox.style.display = 'none';
                                 keyBox.style.display = 'flex';
-                                if(!silentFail && keyInput) {
-                                    keyInput.style.borderColor = '#ef4444';
-                                }
+                                if(!silentFail && keyInput) keyInput.style.borderColor = '#ef4444';
                             }
                         })
                         .catch(function(){
                             isLicenseUnlocked = false;
-                            chatArea.style.display = 'none';
+                            voiceBox.style.display = 'none';
                             keyBox.style.display = 'flex';
                         });
                     }
 
-                    if(savedKey) {
-                        verifyLicenseWithServer(savedKey, true);
+                    if(savedKey && !forceLicenseBox) {
+                        verifyLicenseKey(savedKey, true);
                     }
 
-                    d.getElementById('siam-ai-close').onclick = function(){ modal.remove(); };
-                    d.getElementById('siam-ai-key-toggle').onclick = function(){
-                        keyBox.style.display = (keyBox.style.display === 'none') ? 'flex' : 'none';
+                    d.getElementById('siam-vh-close').onclick = function(){ hud.remove(); };
+                    d.getElementById('siam-vh-key-btn').onclick = function(){
+                        var isHidden = (keyBox.style.display === 'none');
+                        keyBox.style.display = isHidden ? 'flex' : 'none';
+                        voiceBox.style.display = isHidden ? 'none' : (isLicenseUnlocked ? 'flex' : 'none');
                     };
-                    d.getElementById('siam-ai-key-save').onclick = function(){
+                    d.getElementById('siam-vh-key-verify').onclick = function(){
                         var kVal = (keyInput.value || '').trim();
                         if(!kVal) {
-                            keyInput.style.borderColor = '#ef4444';
+                            if(keyInput) keyInput.style.borderColor = '#ef4444';
                             return;
                         }
-                        verifyLicenseWithServer(kVal, false);
+                        verifyLicenseKey(kVal, false);
                     };
-
-                    function sendAiMessage() {
-                        if(!isLicenseUnlocked) {
-                            chatArea.style.display = 'none';
-                            keyBox.style.display = 'flex';
-                            return;
-                        }
-                        var text = (promptInput.value || '').trim();
-                        if(!text) return;
-                        var activeKey = getSavedGeminiKey();
-                        if(!activeKey) {
-                            isLicenseUnlocked = false;
-                            chatArea.style.display = 'none';
-                            keyBox.style.display = 'flex';
-                            return;
-                        }
-                        promptInput.value = '';
-                        appendBubble('user', text, false);
-                        aiChatHistory.push({ role: 'user', text: text });
-
-                        var thinkingBubble = d.createElement('div');
-                        thinkingBubble.style.cssText = 'padding:6px 9px;border-radius:9px;background:#1e293b;color:#93c5fd;font-size:11.5px;align-self:flex-start;';
-                        thinkingBubble.textContent = 'Gemini AI ভাবছে...';
-                        msgBox.appendChild(thinkingBubble);
-                        msgBox.scrollTop = msgBox.scrollHeight;
-
-                        fetch(renderServerUrl + '/ai', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                message: text,
-                                license_key: activeKey,
-                                history: aiChatHistory.slice(-8),
-                                context: {
-                                    market: detectCurrentMarket(),
-                                    tf: detectActiveTimeframe().label,
-                                    price: sampleVisiblePrice()
-                                }
-                            })
-                        })
-                        .then(function(r){ return r.json(); })
-                        .then(function(data){
-                            if(thinkingBubble.parentNode) thinkingBubble.remove();
-                            if(data && data.ok && data.reply) {
-                                appendBubble('ai', data.reply, false);
-                                aiChatHistory.push({ role: 'model', text: data.reply });
-                            } else if(data && data.error === 'UNAUTHORIZED_LICENSE') {
-                                isLicenseUnlocked = false;
-                                setSavedGeminiKey('');
-                                chatArea.style.display = 'none';
-                                keyBox.style.display = 'flex';
-                            } else if(data && data.error) {
-                                appendBubble('ai', data.error, true);
-                            }
-                        })
-                        .catch(function(){
-                            if(thinkingBubble.parentNode) thinkingBubble.remove();
-                        });
+                    var micBtn = d.getElementById('siam-vh-mic-btn');
+                    if(micBtn) {
+                        micBtn.onclick = function(){
+                            startVoiceRecorder();
+                        };
                     }
-
-                    d.getElementById('siam-ai-send').onclick = sendAiMessage;
-                    promptInput.onkeydown = function(e){
-                        if(e.key === 'Enter') {
-                            e.preventDefault();
-                            sendAiMessage();
-                        }
-                    };
                 }
 
                 var aiBtnEl = d.getElementById('siam-ai-trigger-btn');
@@ -1361,7 +1502,7 @@ def bot_script():
                     aiBtnEl.addEventListener('click', function(e){
                         e.stopPropagation();
                         e.preventDefault();
-                        openGeminiAiModal();
+                        openAiVoiceAndLicensePanel(false);
                     });
                 }
 
@@ -1450,7 +1591,7 @@ def bot_script():
                             for(var i = 0; i < nodes.length; i++) {
                                 var el = nodes[i];
                                 if(!el || !el.getBoundingClientRect) continue;
-                                if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) continue;
+                                if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-voice-hud')) continue;
                                 var r = el.getBoundingClientRect();
                                 if(r.width >= 180 && r.height >= 140 && r.top < window.innerHeight * 0.75) {
                                     if(!bestRect || (r.width * r.height) > (bestRect.width * bestRect.height)) {
@@ -1552,7 +1693,7 @@ def bot_script():
                             var nodes = d.querySelectorAll(selectors[s]);
                             for(var i = 0; i < nodes.length; i++) {
                                 var el = nodes[i];
-                                if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) continue;
+                                if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-voice-hud')) continue;
                                 var txt = (el.innerText || el.textContent || '').trim();
                                 if(!txt || txt.length > 140) continue;
                                 var found = extractMarketFromText(txt);
@@ -1591,7 +1732,7 @@ def bot_script():
                         for(var i = 0; i < candidates.length; i++) {
                             var el = candidates[i];
                             if(!el || !el.getBoundingClientRect) continue;
-                            if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) continue;
+                            if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-voice-hud')) continue;
                             var rect = el.getBoundingClientRect();
                             if(rect.width <= 0 || rect.height <= 0 || rect.top < window.innerHeight * 0.45) continue;
 
@@ -1609,7 +1750,7 @@ def bot_script():
 
                 function isSafeTradeActionElement(el) {
                     if(!el || !el.getBoundingClientRect) return false;
-                    if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) return false;
+                    if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-voice-hud')) return false;
                     if(el.tagName === 'CANVAS' || el.closest('canvas')) return false;
 
                     var rect = el.getBoundingClientRect();
@@ -1871,6 +2012,9 @@ def bot_script():
                     orb.style.cursor = 'grab';
                     if(!moved) {
                         if(e) { e.stopPropagation(); e.preventDefault(); }
+                        if(isLicenseUnlocked) {
+                            startVoiceRecorder();
+                        }
                         startLaserScanAndTrade();
                     }
                 }
