@@ -51,7 +51,8 @@ API_REGISTRY = {
     "FRED_KEY": _resolve_secret("FRED_KEY", ("ZDM3ZDNlZDIyNTVm", "MmY1YTlmYjc1NmM3", "YjVmMGI2NjM=")),
 
     "GROQ_AI_API_KEY": _resolve_secret("GROQ_AI_API_KEY", ("Z3NrX3dnSnk4N2R1", "ekp4ODU0M1plT0g4", "V0dkeWIzRllhd2FI", "QjBqa1kyMjNNd3BX", "bUI5R05XUUE=")),
-    "GEMINI_AI_API_KEY": _resolve_secret("GEMINI_AI_API_KEY", ("QVEuQWI4Uk42TEpG", "V25mOXpmdldSUE9L", "aXBFTzQ1WXF5WkJS", "MlcxWkZXaWRidUpm", "QkUyM1E=")),
+    # ONLY AUTHORIZED GEMINI LICENSE KEY
+    "GEMINI_AI_API_KEY": _resolve_secret("GEMINI_AI_API_KEY", ("QVEuQWI4Uk42Skl3", "VlpVaGEyTE1yZHRu", "S050REQyN3M4ckZo", "YWMtajdZblAzZzdw", "d0E3cmc=")),
     "OPENROUTER_API_KEY": _resolve_secret("OPENROUTER_API_KEY", ("c2stb3ItdjEtMWM3", "ZGJjNDQzY2MyMzkz", "NzQ0ZmFiMTFmZjVh", "ODQzMDlhODg4NWJh", "ZTdjMzIxMTczMzM3", "YTdlZWIzNWYyMTA2", "YQ==")),
 
     "BACKUP_POLYGON_KEY_1": _resolve_secret("BACKUP_POLYGON_KEY_1", ("dm4wZjhQUzBhaTlB", "Slc0bWlIVnFVeU03", "NHhSeXB0cWU=")),
@@ -68,10 +69,6 @@ API_REGISTRY = {
     "BACKUP_GROQ_KEY_3": _resolve_secret("BACKUP_GROQ_KEY_3", ("Z3NrX2pyaUFkVW91MkRYMHFBclFMTURZV0dkeWIzRllUeVBIM2c5YVQ4SWFoRWtVUDdkRjhCRTA=")),
     "BACKUP_GROQ_KEY_4": _resolve_secret("BACKUP_GROQ_KEY_4", ("Z3NrX1gzaEEzMnEzTW43ZGpYTkRHVElpV0dkeWIzRllRQndaT0hIZW5mZ1VGcjF6N3d4bVIyeWw=")),
     "BACKUP_GROQ_KEY_5": _resolve_secret("BACKUP_GROQ_KEY_5", ("Z3NrX1c3cHlzNG5rVW95R3o2OVlTQzNXV0dkeWIzRllUTGJwdWNIYnZQWUFmNmpoSU9vRFRDQU0=")),
-
-    "BACKUP_GEMINI_KEY_1": _resolve_secret("BACKUP_GEMINI_KEY_1", ("QVEuQWI4Uk42S3Za", "R1dJLUtaZzlGbXlL", "TlVoVjQwai0xbFY1", "bHRwUUF2QXVhVlpO", "TU1uWGc=")),
-    "BACKUP_GEMINI_KEY_2": _resolve_secret("BACKUP_GEMINI_KEY_2", ("QVEuQWI4Uk42S0Fr", "Z1dJbXQtakhnSDVN", "emxMMVNNOXJzWk5T", "aE1jY2VQMkM3MklV", "cDllaXc=")),
-    "BACKUP_GEMINI_KEY_3": _resolve_secret("BACKUP_GEMINI_KEY_3", ("QVEuQWI4Uk42TExR", "QTZnTUtMbEV1a0l6", "SE1XVWFmaVNGd3U3", "QU1SVlRfSGdhWjc2", "b2tSNHc=")),
 
     "BACKUP_OPENROUTER_KEY_1": _resolve_secret("BACKUP_OPENROUTER_KEY_1", ("c2stb3ItdjEtYjY0", "MTlhMDQ0OTZlNTMy", "ZDE3Y2UxNTk2ZDM4", "ZWJmNTlkMGNlY2Uz", "YWY4YTMyM2U0ODhk", "Njc4OWExOTY2NTY5", "ZQ==")),
     "BACKUP_OPENROUTER_KEY_2": _resolve_secret("BACKUP_OPENROUTER_KEY_2", ("c2stb3ItdjEtMGU2", "ZjQ0YTQ3YTA1ZjFk", "YWQyYWQ3ZTg4YzRj", "MWQ2Yjc3Njg4MTU3", "NzE2ZmIxYTUyNzEx", "NDZmNzQ2NDk1MWM5", "Ng==")),
@@ -119,6 +116,9 @@ POLYGON_KEYS_POOL = [
     API_REGISTRY["BACKUP_POLYGON_KEY_3"],
 ]
 
+# STRICT SINGLE AUTHORIZED GEMINI LICENSE KEY
+AUTHORIZED_GEMINI_KEY = API_REGISTRY["GEMINI_AI_API_KEY"]
+
 BOT_ACCESS_PASSWORD = os.environ.get("BOT_PASSWORD", "siamtrader").lower()
 
 RISK_CONFIG = {
@@ -148,6 +148,79 @@ def add_cors_headers(response, is_js: bool = False):
         response.headers["Content-Type"] = "application/javascript; charset=utf-8"
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return response
+
+
+def is_valid_gemini_license(provided_key: str) -> bool:
+    if not provided_key or not AUTHORIZED_GEMINI_KEY:
+        return False
+    return provided_key.strip() == AUTHORIZED_GEMINI_KEY.strip()
+
+
+def ask_gemini_api(prompt: str, user_api_key: str = "", history: list = None, context_info: dict = None) -> tuple:
+    # STRICT LICENSE CHECK: Reject any other key completely
+    if not is_valid_gemini_license(user_api_key):
+        return False, "UNAUTHORIZED_LICENSE"
+
+    api_key = AUTHORIZED_GEMINI_KEY.strip()
+    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    ctx_text = ""
+    if context_info and isinstance(context_info, dict):
+        m_name = context_info.get("market", "")
+        tf_name = context_info.get("tf", "")
+        px_val = context_info.get("price", "")
+        ctx_text = f"\n[Current Chart Context: Market={m_name}, Timeframe={tf_name}, Price={px_val}]"
+
+    system_instruction = (
+        "তুমি SIAM AI BOT-এর ভেতরে যুক্ত একটি বহুমুখী Gemini AI অ্যাসিস্ট্যান্ট। "
+        "ব্যবহারকারীর সাথে যেকোনো বিষয়ে—সাধারণ কথাবার্তা, প্রশ্নোত্তর, আইডিয়া, কোডিং, বিশ্লেষণ বা নির্দেশনা—স্বাভাবিক, সহায়ক ও স্পষ্টভাবে কথা বলো। "
+        "ব্যবহারকারী যে ভাষায় কথা বলে (বিশেষ করে বাংলায়), সেই ভাষায় সুন্দরভাবে উত্তর দাও। "
+        "ট্রেডিং বা মার্কেট নিয়ে কথা বললে বিশ্লেষণধর্মী ও সতর্কতামূলক তথ্য দাও; কোনো লাভের গ্যারান্টি দেবে না।"
+        + ctx_text
+    )
+
+    contents = []
+    if history and isinstance(history, list):
+        for item in history[-8:]:
+            if not isinstance(item, dict):
+                continue
+            role = "user" if item.get("role") == "user" else "model"
+            txt = str(item.get("text") or "").strip()
+            if txt:
+                contents.append({"role": role, "parts": [{"text": txt}]})
+
+    contents.append({"role": "user", "parts": [{"text": prompt}]})
+
+    last_err = ""
+    for model_name in models:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+            payload = {
+                "system_instruction": {"parts": [{"text": system_instruction}]},
+                "contents": contents,
+                "generationConfig": {
+                    "temperature": 0.75,
+                    "maxOutputTokens": 1024
+                }
+            }
+            resp = http_session.post(url, json=payload, timeout=15)
+            if resp.status_code == 200:
+                data = resp.json()
+                cands = data.get("candidates") or []
+                if cands:
+                    parts = ((cands[0].get("content") or {}).get("parts")) or []
+                    reply_txt = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+                    if reply_txt:
+                        return True, reply_txt
+            else:
+                try:
+                    err_obj = resp.json().get("error", {})
+                    last_err = err_obj.get("message") or f"HTTP {resp.status_code}"
+                except Exception:
+                    last_err = f"HTTP {resp.status_code}"
+        except Exception as e:
+            last_err = str(e)
+
+    return False, f"Gemini AI সংযোগে সমস্যা: {last_err}"
 
 
 class LiveMarketCandleEngine:
@@ -415,7 +488,6 @@ class LiveMarketCandleEngine:
         confluence_score = int(round((weighted_conf / total_weight) if total_weight > 0 else 74))
         confluence_score = max(55, min(98, confluence_score))
 
-        # Bidirectional balance guard: never lock onto a single direction when bias is near zero
         if abs(avg_bias) < 0.08:
             last_dir = cls._last_signal_dir_by_key.get(market_tf_key)
             if abs(delta) > 0:
@@ -816,6 +888,52 @@ def post_outcome():
     return add_cors_headers(res)
 
 
+@app.route('/verify-license', methods=['POST', 'OPTIONS'])
+def verify_license():
+    if request.method == 'OPTIONS':
+        return add_cors_headers(make_response("", 204))
+    payload = request.get_json(silent=True) or {}
+    user_api_key = (payload.get("api_key") or payload.get("license_key") or "").strip()
+    valid = is_valid_gemini_license(user_api_key)
+    res = jsonify({"valid": valid})
+    return add_cors_headers(res), (200 if valid else 403)
+
+
+@app.route('/ai', methods=['POST', 'OPTIONS'])
+def ai_endpoint():
+    if request.method == 'OPTIONS':
+        return add_cors_headers(make_response("", 204))
+
+    try:
+        payload = request.get_json(silent=True) or {}
+        prompt = (payload.get("message") or payload.get("prompt") or "").strip()
+        user_api_key = (payload.get("api_key") or payload.get("license_key") or "").strip()
+        history = payload.get("history") or []
+        context_info = payload.get("context") or {}
+
+        # STRICT GATE: Reject unauthorized license keys with silent/empty response
+        if not is_valid_gemini_license(user_api_key):
+            res = jsonify({"ok": False, "reply": "", "error": "UNAUTHORIZED_LICENSE"})
+            return add_cors_headers(res), 403
+
+        if not prompt:
+            res = jsonify({"ok": False, "reply": "", "error": "EMPTY_PROMPT"})
+            return add_cors_headers(res), 400
+
+        ok, reply_text = ask_gemini_api(
+            prompt=prompt,
+            user_api_key=user_api_key,
+            history=history,
+            context_info=context_info
+        )
+        res = jsonify({"ok": ok, "reply": reply_text if ok else "", "error": None if ok else reply_text})
+        return add_cors_headers(res), (200 if ok else 400)
+    except Exception as e:
+        logger.error(f"AI Endpoint Error: {e}")
+        res = jsonify({"ok": False, "reply": "", "error": str(e)})
+        return add_cors_headers(res), 500
+
+
 @app.route('/signal', methods=['GET', 'POST', 'OPTIONS'])
 def get_signal():
     if request.method == 'OPTIONS':
@@ -872,6 +990,7 @@ def bot_script():
         var botAvatarUrl = "https://i.postimg.cc/3R9RTM5X/IMG-20261128-153353-676.jpg";
         var botTitleText = "SIAM AI BOT";
         var botAccessKey = "siamtrader";
+        var GEMINI_KEY_STORAGE = "SIAM_BOT_GEMINI_LICENSE_KEY_V2";
         var POPUP_DURATION_MS = 5000;
         var AUTO_TRADE_MIN_SECONDS = 5;
         var AUTO_TRADE_MAX_SECONDS = 50;
@@ -893,7 +1012,8 @@ def bot_script():
                     "ra-hacker-btn", "ra-hacker-scan-modal", "ra-hacker-signal-popup",
                     "ra-hacker-login-modal", "ra-bg-blur-overlay", "ra-hacker-style",
                     "ra-mode-selector-menu", "ra-auto-5s-panel",
-                    "siam-ai-bot-orb", "siam-laser-overlay", "siam-signal-banner", "siam-bot-style"
+                    "siam-ai-bot-orb", "siam-laser-overlay", "siam-signal-banner", "siam-bot-style",
+                    "siam-gemini-ai-modal"
                 ].forEach(function(id){
                     var el = d.getElementById(id);
                     if(el) el.remove();
@@ -934,6 +1054,31 @@ def bot_script():
                 var lastAutoTradeTs = 0;
                 var sampledPrices = [];
                 var lastToggleDir = 'PUT';
+                var aiChatHistory = [];
+                var isLicenseUnlocked = false;
+
+                function getSavedGeminiKey() {
+                    try {
+                        return (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+                    } catch(e) {
+                        return '';
+                    }
+                }
+
+                function setSavedGeminiKey(val) {
+                    try {
+                        if(val) localStorage.setItem(GEMINI_KEY_STORAGE, val.trim());
+                        else localStorage.removeItem(GEMINI_KEY_STORAGE);
+                    } catch(e) {}
+                }
+
+                function escapeHtml(str) {
+                    return String(str || '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;');
+                }
 
                 var audioCtx = null;
                 function playBeep(freq1, freq2, dur) {
@@ -963,7 +1108,7 @@ def bot_script():
                         var nodes = d.querySelectorAll('span, div, td');
                         for(var i = 0; i < nodes.length; i++) {
                             var el = nodes[i];
-                            if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
+                            if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) continue;
                             var r = el.getBoundingClientRect();
                             if(r.width <= 0 || r.height <= 0) continue;
                             var txt = (el.innerText || el.textContent || '').trim();
@@ -1004,6 +1149,10 @@ def bot_script():
                     'display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;">' +
                     '  <img src="' + botAvatarUrl + '" alt="SIAM AI BOT" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;pointer-events:none;" />' +
                     '</div>' +
+                    '<button id="siam-ai-trigger-btn" type="button" title="Open Gemini AI" style="position:absolute;top:-6px;right:-6px;' +
+                    'background:linear-gradient(135deg,#2563eb,#06b6d4);color:#ffffff;border:1.5px solid #ffffff;' +
+                    'border-radius:999px;padding:2px 7px;font-size:10px;font-weight:900;cursor:pointer;' +
+                    'box-shadow:0 3px 10px rgba(37,99,235,0.85);z-index:2;">AI</button>' +
                     '<div id="siam-orb-label" style="position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);' +
                     'white-space:nowrap;font-family:\\"Segoe UI\\",Arial,sans-serif;font-size:11px;font-weight:900;' +
                     'padding:2px 9px;border-radius:999px;background:rgba(6,10,18,0.96);border:1.5px solid #38bdf8;' +
@@ -1014,6 +1163,207 @@ def bot_script():
                     'pointer-events:none;">' + botTitleText + '</div>';
 
                 hostRoot.appendChild(orb);
+
+                function openGeminiAiModal() {
+                    var old = d.getElementById('siam-gemini-ai-modal');
+                    if(old) {
+                        old.remove();
+                        return;
+                    }
+
+                    var modal = d.createElement('div');
+                    modal.id = 'siam-gemini-ai-modal';
+                    modal.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);' +
+                        'width:min(92vw, 370px);max-height:80vh;background:#0b1120;color:#f8fafc;' +
+                        'border:2px solid #38bdf8;border-radius:16px;padding:12px;z-index:2147483647;' +
+                        'box-shadow:0 16px 45px rgba(0,0,0,0.75), 0 0 28px rgba(56,189,248,0.45);' +
+                        'font-family:"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;gap:8px;';
+
+                    var savedKey = getSavedGeminiKey();
+
+                    modal.innerHTML = '' +
+                        '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:6px;">' +
+                        '  <div style="font-weight:900;font-size:13px;color:#38bdf8;">✦ SIAM GEMINI AI</div>' +
+                        '  <div style="display:flex;gap:6px;align-items:center;">' +
+                        '    <button id="siam-ai-key-toggle" type="button" style="background:#1e293b;color:#facc15;border:1px solid #334155;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;">License Key</button>' +
+                        '    <button id="siam-ai-close" type="button" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:800;cursor:pointer;">✕</button>' +
+                        '  </div>' +
+                        '</div>' +
+                        '<div id="siam-ai-key-box" style="display:' + (isLicenseUnlocked ? 'none' : 'flex') + ';flex-direction:column;gap:6px;background:#111827;border:1px dashed #38bdf8;border-radius:10px;padding:9px;">' +
+                        '  <div style="font-size:11.5px;color:#e2e8f0;font-weight:700;">Gemini License Key দিন (সঠিক Key ছাড়া AI চালু হবে না):</div>' +
+                        '  <div style="display:flex;gap:5px;">' +
+                        '    <input id="siam-ai-key-input" type="password" value="' + escapeHtml(savedKey) + '" placeholder="Gemini License Key..." style="flex:1;padding:7px 9px;border-radius:7px;border:1px solid #334155;background:#020617;color:#fff;font-size:12px;" />' +
+                        '    <button id="siam-ai-key-save" type="button" style="background:#10b981;color:#022c22;border:none;border-radius:7px;padding:7px 11px;font-size:11px;font-weight:900;cursor:pointer;">Verify</button>' +
+                        '  </div>' +
+                        '</div>' +
+                        '<div id="siam-ai-chat-area" style="display:' + (isLicenseUnlocked ? 'flex' : 'none') + ';flex-direction:column;gap:8px;">' +
+                        '  <div id="siam-ai-messages" style="flex:1;min-height:175px;max-height:280px;overflow-y:auto;background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;"></div>' +
+                        '  <div style="display:flex;gap:6px;">' +
+                        '    <input id="siam-ai-prompt" type="text" placeholder="Gemini AI-কে যা খুশি বলো বা করতে বলো..." style="flex:1;padding:8px 10px;border-radius:9px;border:1px solid #334155;background:#020617;color:#fff;font-size:12.5px;" />' +
+                        '    <button id="siam-ai-send" type="button" style="background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;border:none;border-radius:9px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;">Send</button>' +
+                        '  </div>' +
+                        '</div>';
+
+                    hostRoot.appendChild(modal);
+
+                    var msgBox = d.getElementById('siam-ai-messages');
+                    var keyBox = d.getElementById('siam-ai-key-box');
+                    var chatArea = d.getElementById('siam-ai-chat-area');
+                    var keyInput = d.getElementById('siam-ai-key-input');
+                    var promptInput = d.getElementById('siam-ai-prompt');
+
+                    function appendBubble(sender, text, isErr) {
+                        var b = d.createElement('div');
+                        b.style.cssText = 'padding:7px 9px;border-radius:9px;line-height:1.45;white-space:pre-wrap;word-break:break-word;' +
+                            (sender === 'user'
+                                ? 'background:#1d4ed8;color:#fff;align-self:flex-end;max-width:85%;'
+                                : (isErr
+                                    ? 'background:#450a0a;color:#fecaca;border:1px solid #ef4444;align-self:flex-start;max-width:92%;'
+                                    : 'background:#1e293b;color:#f1f5f9;border:1px solid #334155;align-self:flex-start;max-width:92%;'));
+                        b.textContent = text;
+                        msgBox.appendChild(b);
+                        msgBox.scrollTop = msgBox.scrollHeight;
+                    }
+
+                    function unlockChatView() {
+                        isLicenseUnlocked = true;
+                        keyBox.style.display = 'none';
+                        chatArea.style.display = 'flex';
+                        if(msgBox.children.length === 0) {
+                            if(aiChatHistory.length > 0) {
+                                aiChatHistory.forEach(function(h){
+                                    appendBubble(h.role === 'user' ? 'user' : 'ai', h.text, false);
+                                });
+                            } else {
+                                appendBubble('ai', 'লাইসেন্স ভেরিফাই সফল! এখন আপনি আমার সাথে সব ধরনের কথা বলতে ও নির্দেশনা দিতে পারবেন।', false);
+                            }
+                        }
+                    }
+
+                    function verifyLicenseWithServer(candidateKey, silentFail) {
+                        if(!candidateKey) return;
+                        fetch(renderServerUrl + '/verify-license', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ license_key: candidateKey })
+                        })
+                        .then(function(r){ return r.json(); })
+                        .then(function(res){
+                            if(res && res.valid === true) {
+                                setSavedGeminiKey(candidateKey);
+                                unlockChatView();
+                            } else {
+                                isLicenseUnlocked = false;
+                                setSavedGeminiKey('');
+                                chatArea.style.display = 'none';
+                                keyBox.style.display = 'flex';
+                                if(!silentFail && keyInput) {
+                                    keyInput.style.borderColor = '#ef4444';
+                                }
+                            }
+                        })
+                        .catch(function(){
+                            isLicenseUnlocked = false;
+                            chatArea.style.display = 'none';
+                            keyBox.style.display = 'flex';
+                        });
+                    }
+
+                    if(savedKey) {
+                        verifyLicenseWithServer(savedKey, true);
+                    }
+
+                    d.getElementById('siam-ai-close').onclick = function(){ modal.remove(); };
+                    d.getElementById('siam-ai-key-toggle').onclick = function(){
+                        keyBox.style.display = (keyBox.style.display === 'none') ? 'flex' : 'none';
+                    };
+                    d.getElementById('siam-ai-key-save').onclick = function(){
+                        var kVal = (keyInput.value || '').trim();
+                        if(!kVal) {
+                            keyInput.style.borderColor = '#ef4444';
+                            return;
+                        }
+                        verifyLicenseWithServer(kVal, false);
+                    };
+
+                    function sendAiMessage() {
+                        if(!isLicenseUnlocked) {
+                            chatArea.style.display = 'none';
+                            keyBox.style.display = 'flex';
+                            return;
+                        }
+                        var text = (promptInput.value || '').trim();
+                        if(!text) return;
+                        var activeKey = getSavedGeminiKey();
+                        if(!activeKey) {
+                            isLicenseUnlocked = false;
+                            chatArea.style.display = 'none';
+                            keyBox.style.display = 'flex';
+                            return;
+                        }
+                        promptInput.value = '';
+                        appendBubble('user', text, false);
+                        aiChatHistory.push({ role: 'user', text: text });
+
+                        var thinkingBubble = d.createElement('div');
+                        thinkingBubble.style.cssText = 'padding:6px 9px;border-radius:9px;background:#1e293b;color:#93c5fd;font-size:11.5px;align-self:flex-start;';
+                        thinkingBubble.textContent = 'Gemini AI ভাবছে...';
+                        msgBox.appendChild(thinkingBubble);
+                        msgBox.scrollTop = msgBox.scrollHeight;
+
+                        fetch(renderServerUrl + '/ai', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                message: text,
+                                license_key: activeKey,
+                                history: aiChatHistory.slice(-8),
+                                context: {
+                                    market: detectCurrentMarket(),
+                                    tf: detectActiveTimeframe().label,
+                                    price: sampleVisiblePrice()
+                                }
+                            })
+                        })
+                        .then(function(r){ return r.json(); })
+                        .then(function(data){
+                            if(thinkingBubble.parentNode) thinkingBubble.remove();
+                            if(data && data.ok && data.reply) {
+                                appendBubble('ai', data.reply, false);
+                                aiChatHistory.push({ role: 'model', text: data.reply });
+                            } else if(data && data.error === 'UNAUTHORIZED_LICENSE') {
+                                isLicenseUnlocked = false;
+                                setSavedGeminiKey('');
+                                chatArea.style.display = 'none';
+                                keyBox.style.display = 'flex';
+                            } else if(data && data.error) {
+                                appendBubble('ai', data.error, true);
+                            }
+                        })
+                        .catch(function(){
+                            if(thinkingBubble.parentNode) thinkingBubble.remove();
+                        });
+                    }
+
+                    d.getElementById('siam-ai-send').onclick = sendAiMessage;
+                    promptInput.onkeydown = function(e){
+                        if(e.key === 'Enter') {
+                            e.preventDefault();
+                            sendAiMessage();
+                        }
+                    };
+                }
+
+                var aiBtnEl = d.getElementById('siam-ai-trigger-btn');
+                if(aiBtnEl) {
+                    aiBtnEl.addEventListener('mousedown', function(e){ e.stopPropagation(); });
+                    aiBtnEl.addEventListener('touchstart', function(e){ e.stopPropagation(); }, { passive: true });
+                    aiBtnEl.addEventListener('click', function(e){
+                        e.stopPropagation();
+                        e.preventDefault();
+                        openGeminiAiModal();
+                    });
+                }
 
                 function setOrbState(stateName) {
                     var ring = d.getElementById('siam-orb-ring');
@@ -1100,7 +1450,7 @@ def bot_script():
                             for(var i = 0; i < nodes.length; i++) {
                                 var el = nodes[i];
                                 if(!el || !el.getBoundingClientRect) continue;
-                                if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
+                                if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) continue;
                                 var r = el.getBoundingClientRect();
                                 if(r.width >= 180 && r.height >= 140 && r.top < window.innerHeight * 0.75) {
                                     if(!bestRect || (r.width * r.height) > (bestRect.width * bestRect.height)) {
@@ -1202,7 +1552,7 @@ def bot_script():
                             var nodes = d.querySelectorAll(selectors[s]);
                             for(var i = 0; i < nodes.length; i++) {
                                 var el = nodes[i];
-                                if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
+                                if(!el || el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) continue;
                                 var txt = (el.innerText || el.textContent || '').trim();
                                 if(!txt || txt.length > 140) continue;
                                 var found = extractMarketFromText(txt);
@@ -1241,7 +1591,7 @@ def bot_script():
                         for(var i = 0; i < candidates.length; i++) {
                             var el = candidates[i];
                             if(!el || !el.getBoundingClientRect) continue;
-                            if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
+                            if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) continue;
                             var rect = el.getBoundingClientRect();
                             if(rect.width <= 0 || rect.height <= 0 || rect.top < window.innerHeight * 0.45) continue;
 
@@ -1259,7 +1609,7 @@ def bot_script():
 
                 function isSafeTradeActionElement(el) {
                     if(!el || !el.getBoundingClientRect) return false;
-                    if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) return false;
+                    if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner, #siam-gemini-ai-modal')) return false;
                     if(el.tagName === 'CANVAS' || el.closest('canvas')) return false;
 
                     var rect = el.getBoundingClientRect();
