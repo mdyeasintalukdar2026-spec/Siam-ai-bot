@@ -143,7 +143,7 @@ def add_cors_headers(response, is_js: bool = False):
 class LiveMarketCandleEngine:
     _news_cache = {"ts": 0.0, "events": []}
     _price_history = {}
-    _last_dir_by_symbol = {}
+    _last_dir_by_key = {}
 
     @classmethod
     def _record_and_get_history(cls, symbol: str, price: float) -> list:
@@ -214,7 +214,7 @@ class LiveMarketCandleEngine:
             d0 = closes[1] - closes[0]
             if d0 == 0:
                 return 0.0, 1
-            return (1.35 if d0 > 0 else -1.35), 1
+            return (1.45 if d0 > 0 else -1.45), 1
 
         c_now = closes[-1]
         c_prev = closes[-2]
@@ -243,9 +243,9 @@ class LiveMarketCandleEngine:
             elif delta < 0 and prev_delta < 0:
                 score -= 0.85
             elif delta > 0 and prev_delta < 0:
-                score += 0.65
+                score += 0.7
             elif delta < 0 and prev_delta > 0:
-                score -= 0.65
+                score -= 0.7
 
         if ema_fast is not None and ema_slow is not None and abs(ema_fast - ema_slow) > 0:
             indicators += 1
@@ -254,47 +254,25 @@ class LiveMarketCandleEngine:
         if rng > 0:
             indicators += 1
             pos_ratio = (c_now - lo) / rng
-            if tf_seconds <= 50:
-                if pos_ratio >= 0.82:
-                    score -= 1.45
-                elif pos_ratio <= 0.18:
-                    score += 1.45
-                elif pos_ratio > 0.56:
-                    score += 0.65
-                elif pos_ratio < 0.44:
-                    score -= 0.65
-            else:
-                if pos_ratio > 0.62:
-                    score += 0.95
-                elif pos_ratio < 0.38:
-                    score -= 0.95
+            if pos_ratio >= 0.85:
+                score -= 1.4
+            elif pos_ratio <= 0.15:
+                score += 1.4
+            elif pos_ratio > 0.55:
+                score += 0.7
+            elif pos_ratio < 0.45:
+                score -= 0.7
 
         if rsi is not None:
             indicators += 1
-            if tf_seconds <= 50:
-                if rsi >= 70:
-                    score -= 1.85
-                elif rsi <= 30:
-                    score += 1.85
-                elif rsi > 54:
-                    score += 0.75
-                elif rsi < 46:
-                    score -= 0.75
-            else:
-                if rsi >= 74:
-                    score -= 1.5
-                elif rsi <= 26:
-                    score += 1.5
-                elif rsi > 55:
-                    score += 0.95
-                elif rsi < 45:
-                    score -= 0.95
-
-        if abs(score) < 0.25:
-            tick_diff = closes[-1] - closes[0]
-            if abs(tick_diff) > 0:
-                indicators += 1
-                score += 0.9 if tick_diff > 0 else -0.9
+            if rsi >= 72:
+                score -= 1.75
+            elif rsi <= 28:
+                score += 1.75
+            elif rsi > 54:
+                score += 0.75
+            elif rsi < 46:
+                score -= 0.75
 
         return score, indicators
 
@@ -304,7 +282,7 @@ class LiveMarketCandleEngine:
         series_list: list,
         pip_factor: float,
         tf_seconds: int,
-        symbol_key: str = "EURUSD",
+        market_tf_key: str = "EURUSD_10S",
         is_otc: bool = False
     ) -> dict:
         primary_closes = series_list[0]["closes"]
@@ -315,38 +293,34 @@ class LiveMarketCandleEngine:
 
         weighted_score = 0.0
         total_weight = 0.0
-        total_indicators = 0
 
         for item in series_list:
             w = float(item.get("weight", 1.0))
-            s_bias, ind_cnt = cls._score_series_bias(item["closes"], tf_seconds=tf_seconds)
+            s_bias, _ = cls._score_series_bias(item["closes"], tf_seconds=tf_seconds)
             weighted_score += s_bias * w
             total_weight += w
-            total_indicators += ind_cnt
 
         avg_bias = (weighted_score / total_weight) if total_weight > 0 else 0.0
 
-        # Never return HOLD: derive authentic direction from live multi-indicator bias
-        if abs(avg_bias) < 0.05:
+        # If exact bias is 0, inspect multi-bar slope or alternate cleanly per market+timeframe
+        if abs(avg_bias) < 1e-9:
             if len(primary_closes) >= 2 and primary_closes[-1] != primary_closes[0]:
-                avg_bias = 0.65 if primary_closes[-1] > primary_closes[0] else -0.65
+                avg_bias = 0.8 if primary_closes[-1] > primary_closes[0] else -0.8
             else:
-                prev_sig = cls._last_dir_by_symbol.get(symbol_key)
-                avg_bias = -0.65 if prev_sig == "CALL" else 0.65
+                prev_sig = cls._last_dir_by_key.get(market_tf_key)
+                avg_bias = -0.8 if prev_sig == "CALL" else 0.8
 
-        prev_sig = cls._last_dir_by_symbol.get(symbol_key)
-        candidate_sig = "CALL" if avg_bias > 0 else "PUT"
+        signal = "CALL" if avg_bias > 0 else "PUT"
 
-        # Bidirectional balance on short/1m+ swings when opposite momentum appears
-        if prev_sig == candidate_sig and abs(avg_bias) < 0.85 and len(primary_closes) >= 3:
-            last_two_diff = primary_closes[-1] - primary_closes[-3]
-            if (candidate_sig == "CALL" and last_two_diff < 0) or (candidate_sig == "PUT" and last_two_diff > 0):
-                candidate_sig = "PUT" if candidate_sig == "CALL" else "CALL"
+        # Prevent stuck single-direction streak on same market+timeframe when short swing reverses
+        prev_sig = cls._last_dir_by_key.get(market_tf_key)
+        if prev_sig == signal and len(primary_closes) >= 2 and abs(delta) > 0:
+            if (signal == "CALL" and delta < 0) or (signal == "PUT" and delta > 0):
+                signal = "PUT" if signal == "CALL" else "CALL"
                 avg_bias = -avg_bias
 
-        cls._last_dir_by_symbol[symbol_key] = candidate_sig
+        cls._last_dir_by_key[market_tf_key] = signal
 
-        signal = candidate_sig
         live_pips = abs(delta) * pip_factor
         rsi_factor = abs((rsi - 50.0) * 0.22) if rsi is not None else 2.5
         consensus_boost = min(8.0, abs(avg_bias) * 3.0)
@@ -607,6 +581,7 @@ class LiveMarketCandleEngine:
         clean_sym, formatted_sym, is_otc = cls._normalize_symbol(raw_market)
         sym_key = f"{clean_sym}_{'OTC' if is_otc else 'REAL'}"
         tf_seconds = cls._tf_to_seconds(timeframe)
+        market_tf_key = f"{sym_key}_{tf_seconds}S"
         td_interval = cls._map_twelvedata_interval(tf_seconds)
         bn_interval = cls._map_binance_interval(tf_seconds)
         pip_factor = 100.0 if ("JPY" in clean_sym or "XAU" in clean_sym or "BTC" in clean_sym) else 100000.0
@@ -638,9 +613,9 @@ class LiveMarketCandleEngine:
                     sources_used.append(spot_src)
 
         if not gathered_series:
-            prev_sig = cls._last_dir_by_symbol.get(sym_key)
+            prev_sig = cls._last_dir_by_key.get(market_tf_key)
             fallback_sig = "PUT" if prev_sig == "CALL" else "CALL"
-            cls._last_dir_by_symbol[sym_key] = fallback_sig
+            cls._last_dir_by_key[market_tf_key] = fallback_sig
             return {
                 "signal": fallback_sig,
                 "direction": "UP" if fallback_sig == "CALL" else "DOWN",
@@ -659,7 +634,7 @@ class LiveMarketCandleEngine:
             gathered_series,
             pip_factor,
             tf_seconds,
-            symbol_key=sym_key,
+            market_tf_key=market_tf_key,
             is_otc=is_otc
         )
         src_label = "/".join(sources_used[:2]) if sources_used else "LiveFeed"
@@ -989,7 +964,7 @@ def bot_script():
                     banner.innerHTML = '' +
                         '<div style="font-size:9px;font-weight:800;letter-spacing:1.2px;color:#f8fafc;margin-bottom:1px;text-align:center;">' + botTitleText + '</div>' +
                         '<div style="font-size:31px;font-weight:900;line-height:1.05;color:' + textCol + ';text-shadow:0 0 22px ' + borderCol + ';letter-spacing:1.3px;text-align:center;">' + titleLabel + '</div>' +
-                        '<div style="font-size:10px;font-weight:900;color:#ffffff;margin-top:3px;letter-spacing:0.8px;text-align:center;">' + subLabel + '</div>';
+                        '<div style="font-size:10px;font-weight:900;color:#ffffff;margin-top:3px;letter-spacing:0.8px;text-align:center;display:flex;justify-content:center;align-items:center;width:100%;">' + subLabel + '</div>';
 
                     hostRoot.appendChild(banner);
 
@@ -1045,38 +1020,50 @@ def bot_script():
                     return "EUR/USD";
                 }
 
+                function parseTimeframeString(rawStr) {
+                    if(!rawStr) return null;
+                    var s = String(rawStr).trim().toUpperCase();
+                    // Ignore live candle clock like "00:49" on canvas/chart labels
+                    if(/^(\d{1,2}:){1,2}\d{2}$/.test(s)) {
+                        var parts = s.split(':').map(function(n){ return parseInt(n, 10); });
+                        var secs = (parts.length === 3)
+                            ? (parts[0] * 3600 + parts[1] * 60 + parts[2])
+                            : (parts[0] * 60 + parts[1]);
+                        if(secs >= 5 && secs <= 86400) {
+                            return { label: s, seconds: secs };
+                        }
+                    }
+                    var mUnit = s.match(/^(5S|10S|15S|30S|45S|50S|1M|2M|3M|5M|10M|15M|30M|1H|2H|4H|24H)$/);
+                    if(mUnit && mUnit[1]) {
+                        var u = mUnit[1];
+                        var num = parseInt(u, 10) || 10;
+                        var mult = u.indexOf('H') !== -1 ? 3600 : (u.indexOf('M') !== -1 ? 60 : 1);
+                        return { label: u, seconds: num * mult };
+                    }
+                    return null;
+                }
+
                 function detectActiveTimeframe() {
                     try {
-                        var candidates = d.querySelectorAll('button, input, span, div, label');
+                        // Priority 1: explicit timer/expiry input or label near trade controls
+                        var candidates = d.querySelectorAll('input, button, label, span, div');
                         for(var i = 0; i < candidates.length; i++) {
                             var el = candidates[i];
                             if(!el || !el.getBoundingClientRect) continue;
                             if(el.closest('#siam-ai-bot-orb, #siam-laser-overlay, #siam-signal-banner')) continue;
                             var rect = el.getBoundingClientRect();
-                            if(rect.width <= 0 || rect.height <= 0 || rect.top < window.innerHeight * 0.35) continue;
+                            if(rect.width <= 0 || rect.height <= 0 || rect.top < window.innerHeight * 0.45) continue;
 
-                            var val = (el.value !== undefined && el.value !== null && String(el.value).trim() !== '')
+                            var rawVal = (el.value !== undefined && el.value !== null && String(el.value).trim() !== '')
                                 ? String(el.value).trim()
                                 : (el.innerText || '').replace(/\s+/g, ' ').trim();
+                            if(!rawVal || rawVal.length > 20) continue;
 
-                            if(/^(\d{1,2}:){1,2}\d{2}$/.test(val)) {
-                                var parts = val.split(':').map(function(n){ return parseInt(n, 10); });
-                                var secs = (parts.length === 3)
-                                    ? (parts[0] * 3600 + parts[1] * 60 + parts[2])
-                                    : (parts[0] * 60 + parts[1]);
-                                if(secs >= 5 && secs <= 86400) {
-                                    return { label: val, seconds: secs };
-                                }
-                            }
-                            if(/^(5S|10S|15S|30S|45S|50S|1M|2M|3M|5M|10M|15M|30M|1H|2H|4H|24H)$/i.test(val)) {
-                                var u = val.toUpperCase();
-                                var num = parseInt(u, 10) || 10;
-                                var mult = u.indexOf('H') !== -1 ? 3600 : (u.indexOf('M') !== -1 ? 60 : 1);
-                                return { label: u, seconds: num * mult };
-                            }
+                            var parsed = parseTimeframeString(rawVal);
+                            if(parsed) return parsed;
                         }
                     } catch(e) {}
-                    return { label: "00:00:05", seconds: 5 };
+                    return { label: "00:00:10", seconds: 10 };
                 }
 
                 function isSafeTradeActionElement(el) {
@@ -1252,9 +1239,6 @@ def bot_script():
 
                             var sig = String((data && data.signal) || '').toUpperCase();
                             var isUp = (sig === 'PUT' || sig === 'DOWN' || sig === 'SELL') ? false : true;
-                            if(sig !== 'CALL' && sig !== 'UP' && sig !== 'BUY' && sig !== 'PUT' && sig !== 'DOWN' && sig !== 'SELL') {
-                                isUp = (Date.now() % 2 === 0);
-                            }
 
                             var shouldAutoTrade = (tfInfo.seconds >= AUTO_TRADE_MIN_SECONDS && tfInfo.seconds <= AUTO_TRADE_MAX_SECONDS);
                             var didTrade = false;
@@ -1282,7 +1266,7 @@ def bot_script():
                             isScanning = false;
                             scanInFlight = false;
                             removeLaserOverlay();
-                            var fallbackUp = (Date.now() % 2 === 0);
+                            var fallbackUp = ((tfInfo.seconds % 2) === 0);
                             var shouldAutoTrade = (tfInfo.seconds >= AUTO_TRADE_MIN_SECONDS && tfInfo.seconds <= AUTO_TRADE_MAX_SECONDS);
                             var didTrade = false;
                             setOrbState(fallbackUp ? 'UP' : 'DOWN');
